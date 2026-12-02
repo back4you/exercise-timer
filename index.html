@@ -213,6 +213,8 @@
     <label>Log-Felder (falls anders benannt)</label>
     <input type="text" id="fLogDate" placeholder="Datum">
     <input type="text" id="fLogMin" placeholder="Minuten">
+    <label>Stimme für Sprachausgabe</label>
+    <select id="inVoice"></select>
     <label>Feldnamen (falls anders benannt)</label>
     <input type="text" id="fName" placeholder="Übung">
     <input type="text" id="fCat" placeholder="Kategorie">
@@ -234,7 +236,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.7";
+const VERSION = "v2.8";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -533,11 +535,34 @@ function swapPick(cat){
 // ---------- Sprachausgabe ----------
 const ZAHL = { 1:"eins", 2:"zwei", 3:"drei", 4:"vier", 5:"fünf" };
 let lastStepKey = null, spokenHalf = false, spokenCount = 99;
+function getDeVoices(){
+  if(!("speechSynthesis" in window)) return [];
+  try { return (speechSynthesis.getVoices() || []).filter(v => (v.lang || "").toLowerCase().startsWith("de")); } catch(e){ return []; }
+}
+function pickBestVoice(){
+  const vs = getDeVoices();
+  return vs.find(v => /google/i.test(v.name)) ||
+         vs.find(v => /neural|natural/i.test(v.name)) ||
+         vs.find(v => /premium|enhanced|plus/i.test(v.name)) ||
+         vs.find(v => !/compact|default/i.test(v.name)) ||
+         vs[0] || null;
+}
+function fillVoiceSelect(){
+  const sel = document.getElementById("inVoice");
+  if(!sel) return;
+  const vs = getDeVoices();
+  sel.innerHTML = '<option value="">Automatisch (beste verfügbare)</option>' +
+    vs.map(v => '<option value="' + v.name.replace(/"/g,"&quot;") + '">' + v.name + " (" + v.lang + ")</option>").join("");
+  sel.value = (settings.voiceName && vs.some(v => v.name === settings.voiceName)) ? settings.voiceName : "";
+}
 function say(text){
   if(!("speechSynthesis" in window) || settings.voice === false) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "de-DE"; u.rate = 1.05;
+    u.lang = "de-DE"; u.rate = 1.0;
+    let v = settings.voiceName ? getDeVoices().find(x => x.name === settings.voiceName) : null;
+    if(!v) v = pickBestVoice();
+    if(v) u.voice = v;
     speechSynthesis.speak(u);
   } catch(e){}
 }
@@ -804,6 +829,7 @@ function showTab(t){
   if(t==="heute") reloadRows(false);
   if(t==="ueb"){ reloadRows(false).then(renderUeb); }
   if(t==="stats"){ loadLog().then(renderStats); }
+  if(t==="set"){ fillVoiceSelect(); }
 }
 function setStatus(kind, msg){
   const el = document.getElementById("status");
@@ -825,6 +851,7 @@ function saveSettings(){
   settings.token = document.getElementById("inToken").value.trim();
   settings.tableId = document.getElementById("inTable").value.trim();
   settings.logTableId = document.getElementById("inLogTable").value.trim();
+  settings.voiceName = document.getElementById("inVoice").value || "";
   settings.fields = {
     name: document.getElementById("fName").value.trim() || DEFAULT_FIELDS.name,
     cat: document.getElementById("fCat").value.trim() || DEFAULT_FIELDS.cat,
@@ -948,6 +975,7 @@ document.getElementById("inLogTable").value = settings.logTableId;
 document.getElementById("fLogDate").value = settings.fields.logDate;
 document.getElementById("fLogMin").value = settings.fields.logMin;
 window.addEventListener("beforeunload", () => { if(state.session) state.session.running = false; syncLog(); saveState(); });
+if("speechSynthesis" in window){ speechSynthesis.onvoiceschanged = fillVoiceSelect; fillVoiceSelect(); }
 reloadRows(false);
 </script>
 </body>
