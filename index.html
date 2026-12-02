@@ -230,7 +230,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.4";
+const VERSION = "v2.5";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -814,7 +814,7 @@ function render(){
       const div = document.createElement("div");
       div.className = "pick";
       const info = document.createElement("div");
-      info.innerHTML = '<div class="cat">' + p.cat + '</div><div class="exname">' + p.name + '</div><div class="meta">' + p.rounds + " Runden" + (p.perSide ? " · pro Bein" : "") + " · " + p.work + "s/" + p.rest + "s" + (p.done && !state.preview ? " · ✅ erledigt" : "") + "</div>";
+      info.innerHTML = '<div class="cat">' + p.cat + '</div><div class="exname">' + p.name + '</div>' + (p.done && !state.preview ? '<div class="meta">✅ erledigt</div>' : "");
       if(p.img){ const im = document.createElement("img"); im.className = "thumb"; im.src = p.img; im.alt = ""; im.loading = "lazy"; info.prepend(im); info.classList.add("pickrow"); }
       const btn = document.createElement("button");
       btn.className = "swap"; btn.textContent = "🔄 Tauschen"; btn.onclick = () => swapPick(p.cat);
