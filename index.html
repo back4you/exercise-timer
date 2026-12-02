@@ -224,7 +224,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.2";
+const VERSION = "v2.3";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -256,7 +256,13 @@ async function fetchRows(){
   return (data.results || []).map(r => ({
     id: r.id,
     name: String(r[settings.fields.name] ?? "").trim() || "(ohne Namen)",
-    cat: String(r[settings.fields.cat] ?? "").trim() || "Ohne Kategorie",
+    cat: (function(){
+      const raw = r[settings.fields.cat];
+      let c = "";
+      if(raw && typeof raw === "object") c = String(raw.value ?? raw.name ?? "");
+      else if(raw != null) c = String(raw);
+      return c.trim() || "Ohne Kategorie";
+    })(),
     rounds: Math.max(1, Math.round(Number(r[settings.fields.rounds]) || 3)),
     work: Math.max(5, Math.round(Number(r[settings.fields.work]) || 40)),
     rest: Math.max(0, Math.round(Number(r[settings.fields.rest]) ?? 20)),
@@ -381,6 +387,22 @@ function renderCal(m){
 }
 function calNav(d){ calOffset += d; renderStats(); }
 
+// ---------- Kategorie-Optionen aus Felddefinition ----------
+let catFieldOptions = null;
+async function loadCatFieldOptions(){
+  catFieldOptions = null;
+  if(!settings.token || !settings.tableId) return;
+  try {
+    const res = await fetch("https://api.baserow.io/api/database/fields/table/" + settings.tableId + "/", { headers:{ Authorization:"Token " + settings.token } });
+    if(!res.ok) return;
+    const fields = await res.json();
+    const f = (fields || []).find(x => x.name === settings.fields.cat);
+    if(f && f.type === "single_select" && Array.isArray(f.select_options)){
+      catFieldOptions = f.select_options.map(o => ({ id:o.id, value:String(o.value) }));
+    }
+  } catch(e){ /* Fallback: Kategorien aus Zeilen */ }
+}
+
 // ---------- Plan ----------
 let rows = null;
 function reloadRowsSoft(){ rows = null; return reloadRows(false); }
@@ -388,7 +410,7 @@ function refreshAll(){ rows = null; loadLog(); return reloadRows(false); }
 async function reloadRows(force){
   if(!settings.token || !settings.tableId){ render(); return; }
   if(force || !rows){
-    try { rows = await fetchRows(); setStatus("ok", "Verbunden · " + rows.length + " Übungen"); }
+    try { rows = await fetchRows(); loadCatFieldOptions(); setStatus("ok", "Verbunden · " + rows.length + " Übungen"); }
     catch(e){ setStatus("err", e.message); if(!rows){ render(); return; } }
   }
   // Laufenden Tagesplan mit frischen Übungswerten abgleichen (ohne Neuwürfeln)
@@ -616,9 +638,9 @@ function efNewCat(){
 function openExForm(r){
   if(!rows) return;
   const isNew = !r;
-  const cats = [...new Set(rows.map(x => x.cat))];
-  let catOpts = cats.slice();
-  if(!isNew && r.cat && !catOpts.includes(r.cat)) catOpts.push(r.cat);
+  let catOpts = (catFieldOptions ? catFieldOptions.map(o => o.value) : [...new Set(rows.map(x => x.cat))]);
+  if(!catOpts.length) catOpts = ["Ohne Kategorie"];
+  if(!isNew && r.cat && r.cat !== "Ohne Kategorie" && !catOpts.includes(r.cat)) catOpts.push(r.cat);
   const panel = document.getElementById("panel");
   panel.innerHTML = "<h3>" + (isNew ? "Neue Übung" : "Übung bearbeiten") + "</h3>" +
     '<label>Übung</label><input type="text" id="efName">' +
@@ -631,7 +653,6 @@ function openExForm(r){
     '<label style="display:flex; align-items:center; gap:8px"><input type="checkbox" id="efSide" style="width:auto"> Pro Bein</label>';
   const v = (id, val) => { document.getElementById(id).value = val; };
   v("efName", isNew ? "" : r.name);
-  v("efCat", isNew ? (cats[0] || "") : r.cat);
   v("efRounds", isNew ? 3 : r.rounds);
   v("efWork", isNew ? 40 : r.work);
   v("efRest", isNew ? 20 : r.rest);
