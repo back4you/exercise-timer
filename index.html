@@ -70,6 +70,9 @@
   .stat span { color:#5f8579; font-size:.72rem; }
   label { display:block; font-size:.78rem; color:#4a7268; margin:12px 0 5px; font-weight:600; }
   input { width:100%; background:#fbfefc; border:1px solid rgba(13,148,136,.22); color:#14342c; border-radius:12px; padding:12px; font-size:1rem; outline:none; transition:border .15s; }
+  select { width:100%; background:#fbfefc; border:1px solid rgba(13,148,136,.22); color:#14342c; border-radius:12px; padding:12px; font-size:1rem; outline:none; transition:border .15s; -webkit-appearance:none; appearance:none;
+           background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%230d9488' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+           background-repeat:no-repeat; background-position:right 14px center; padding-right:36px; }
   input:focus { border-color:var(--accent); }
   .btn { margin-top:16px; width:100%; padding:15px; border-radius:14px; border:none; font-size:1rem; font-weight:700;
          background:linear-gradient(135deg,#14b8a6,#0d9488); color:#fff; box-shadow:0 6px 16px rgba(13,148,136,.3); }
@@ -221,7 +224,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.1";
+const VERSION = "v2.2";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -600,14 +603,27 @@ function renderUeb(){
     });
   });
 }
+function efNewCat(){
+  const sel = document.getElementById("efCat");
+  if(!sel || sel.tagName !== "SELECT") return;
+  const inp = document.createElement("input");
+  inp.type = "text"; inp.id = "efCat"; inp.placeholder = "Neue Kategorie …";
+  sel.replaceWith(inp);
+  const btn = document.getElementById("efCatNew");
+  if(btn) btn.remove();
+  inp.focus();
+}
 function openExForm(r){
   if(!rows) return;
   const isNew = !r;
   const cats = [...new Set(rows.map(x => x.cat))];
+  let catOpts = cats.slice();
+  if(!isNew && r.cat && !catOpts.includes(r.cat)) catOpts.push(r.cat);
   const panel = document.getElementById("panel");
   panel.innerHTML = "<h3>" + (isNew ? "Neue Übung" : "Übung bearbeiten") + "</h3>" +
     '<label>Übung</label><input type="text" id="efName">' +
-    '<label>Kategorie</label><input type="text" id="efCat" list="efCatList"><datalist id="efCatList">' + cats.map(c => '<option value="' + c + '">').join("") + '</datalist>' +
+    '<label>Kategorie</label><select id="efCat">' + catOpts.map(c => '<option value="' + c + '">' + c + "</option>").join("") + '</select>' +
+    '<button type="button" id="efCatNew" style="width:100%; padding:10px; margin-top:6px; border-radius:12px; border:1px dashed rgba(13,148,136,.35); background:transparent; color:#0f766e; font-size:.85rem; font-weight:600" onclick="efNewCat()">+ Neue Kategorie (bei Einfach-Auswahl: Option vorher in Baserow anlegen)</button>' +
     '<label>Runden</label><input type="number" id="efRounds" min="1" max="9">' +
     '<label>Übung sek</label><input type="number" id="efWork" min="5" max="600">' +
     '<label>Pause sek</label><input type="number" id="efRest" min="0" max="600">' +
@@ -621,6 +637,7 @@ function openExForm(r){
   v("efRest", isNew ? 20 : r.rest);
   v("efImg", isNew ? "" : (r.img || ""));
   document.getElementById("efSide").checked = isNew ? false : r.perSide;
+  v("efCat", isNew ? (catOpts[0] || "") : r.cat);
   const bSave = document.createElement("button");
   bSave.textContent = "Speichern"; bSave.onclick = () => saveExForm(r);
   panel.appendChild(bSave);
