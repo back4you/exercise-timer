@@ -83,6 +83,28 @@
   #overlay .panel input[type=checkbox] { width:auto; }
   .confetti { position:fixed; top:-12px; font-size:18px; z-index:60; pointer-events:none; animation:fall 2.4s linear forwards; }
   @keyframes fall { to { transform:translateY(105vh) rotate(300deg); opacity:.4; } }
+  .chart { display:flex; align-items:flex-end; gap:3px; height:150px; margin-top:14px; }
+  .cbar { flex:1; min-width:0; background:linear-gradient(180deg,#5eead4,#14b8a6); border-radius:4px 4px 2px 2px; }
+  .cbar.hit { background:linear-gradient(180deg,#0d9488,#0f766e); box-shadow:0 0 8px rgba(13,148,136,.45); }
+  .chartlabels { display:flex; gap:3px; margin-top:5px; }
+  .chartlabels span { flex:1; min-width:0; text-align:center; font-size:.6rem; color:#7d9d92; overflow:hidden; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin-top:12px; }
+  .wd { text-align:center; font-size:.65rem; color:#5f8579; font-weight:700; }
+  .calcell { aspect-ratio:1; border-radius:10px; background:#eef8f5; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:.8rem; color:#4a7268; }
+  .calcell.off { background:transparent; border:none; }
+  .calcell.hit { background:linear-gradient(135deg,#14b8a6,#0d9488); color:#fff; font-weight:800; }
+  .calcell.today { outline:2px solid #2dd4bf; outline-offset:1px; }
+  .goal { text-align:center; padding:18px; animation:popIn .5s ease; }
+  .goal .trophy { font-size:3.2rem; display:inline-block; animation:bounce 1s infinite alternate; }
+  .goal h2 { margin:10px 0 6px; font-size:1.3rem; background:linear-gradient(90deg,#0d9488,#2dd4bf,#5eead4,#0d9488); background-size:300%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 3s linear infinite; }
+  .goal .stars span { display:inline-block; font-size:1.4rem; margin:0 6px; animation:spin 2s linear infinite; }
+  .dotrow { display:flex; justify-content:center; gap:7px; margin-top:10px; }
+  .dotrow span { width:15px; height:15px; border-radius:50%; display:inline-block; background:rgba(13,148,136,.15); }
+  .dotrow span.on { background:linear-gradient(135deg,#14b8a6,#0d9488); box-shadow:0 0 6px rgba(13,148,136,.5); }
+  @keyframes bounce { from { transform:translateY(0) scale(1); } to { transform:translateY(-14px) scale(1.15); } }
+  @keyframes shine { to { background-position:300%; } }
+  @keyframes spin { to { transform:rotate(360deg) scale(1.2); } }
+  @keyframes popIn { from { transform:scale(.6); opacity:0; } to { transform:scale(1); opacity:1; } }
 </style>
 </head>
 <body>
@@ -92,6 +114,7 @@
 <div class="tabs">
   <button id="tabHeute" class="active" onclick="showTab('heute')">Heute</button>
   <button id="tabUeb" onclick="showTab('ueb')">Übungen</button>
+  <button id="tabStats" onclick="showTab('stats')">Statistik</button>
   <button id="tabSet" onclick="showTab('set')">Einstellungen</button>
 </div>
 
@@ -134,12 +157,38 @@
   <div class="footnote">Neue Übungen und Änderungen werden direkt in Baserow gespeichert. Neue Kategorien: falls „Kategorie" in Baserow eine Einfache Auswahl ist, die Option vorher einmal in Baserow anlegen.</div>
 </div>
 
+<div id="stats" style="display:none">
+  <div class="card">
+    <b>Trainingszeit · letzte 28 Tage</b>
+    <div class="chart" id="chart"></div>
+    <div id="chartLabels"></div>
+  </div>
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center">
+      <b>Kalender</b>
+      <span style="display:flex; align-items:center; gap:8px">
+        <button class="swap" onclick="calNav(-1)">‹</button>
+        <span id="calTitle" style="font-size:.85rem"></span>
+        <button class="swap" onclick="calNav(1)">›</button>
+      </span>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div class="meta" style="margin-top:10px">✓ = an diesem Tag 20 Minuten oder mehr trainiert</div>
+  </div>
+  <div class="card" id="goalCard"></div>
+</div>
+
 <div id="set" style="display:none">
   <div class="card">
     <label>Baserow-Token (nur lokal im Browser)</label>
     <input type="password" id="inToken">
     <label>Baserow-Tabellen-ID</label>
     <input type="text" id="inTable" placeholder="z. B. 12345">
+    <label>Baserow-Tabellen-ID Trainings-Log (für Statistik)</label>
+    <input type="text" id="inLogTable" placeholder="z. B. 67890">
+    <label>Log-Felder (falls anders benannt)</label>
+    <input type="text" id="fLogDate" placeholder="Datum">
+    <input type="text" id="fLogMin" placeholder="Minuten">
     <label>Feldnamen (falls anders benannt)</label>
     <input type="text" id="fName" placeholder="Übung">
     <input type="text" id="fCat" placeholder="Kategorie">
@@ -153,20 +202,20 @@
     <input type="text" id="fDone" placeholder="Erledigt am">
     <button class="btn" onclick="saveSettings()">Speichern</button>
   </div>
-  <div class="footnote">Erwartete Baserow-Felder: Übung (Text) · Kategorie (Einfache Auswahl oder Text) · Runden (Zahl, Default 3) · Übung sek (Zahl, Default 40) · Pause sek (Zahl, Default 20) · Pro Bein (Checkbox) · Bild (URL, optional) · Zuletzt gemacht (Datum) · Dran am (Datum) · Erledigt am (Datum) – die drei Datumsfelder schreibt die App selbst, für den Gerätewechsel. Token braucht Lese- und Schreibrechte.</div>
+  <div class="footnote">Erwartete Baserow-Felder: Übungen – Übung (Text) · Kategorie (Einfache Auswahl oder Text) · Runden (Zahl, Default 3) · Übung sek (Zahl, Default 40) · Pause sek (Zahl, Default 20) · Pro Bein (Checkbox) · Bild (URL, optional) · Zuletzt gemacht (Datum) · Dran am (Datum) · Erledigt am (Datum). Log-Tabelle – Datum (Datum) · Minuten (Zahl, Dezimalstellen 1 empfohlen). Die Datumsfelder schreibt die App selbst. Token braucht Lese- und Schreibrechte.</div>
 </div>
 
 <div id="overlay"><div class="panel" id="panel"></div></div>
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v1.7";
+const VERSION = "v1.8";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
 
-const DEFAULT_FIELDS = { name:"Übung", cat:"Kategorie", rounds:"Runden", work:"Übung sek", rest:"Pause sek", side:"Pro Bein", img:"Bild", last:"Zuletzt gemacht", planD:"Dran am", doneD:"Erledigt am" };
-let settings = { token:"", tableId:"", fields:{...DEFAULT_FIELDS} };
+const DEFAULT_FIELDS = { name:"Übung", cat:"Kategorie", rounds:"Runden", work:"Übung sek", rest:"Pause sek", side:"Pro Bein", img:"Bild", last:"Zuletzt gemacht", planD:"Dran am", doneD:"Erledigt am", logDate:"Datum", logMin:"Minuten" };
+let settings = { token:"", tableId:"", logTableId:"", fields:{...DEFAULT_FIELDS} };
 try { const s = JSON.parse(localStorage.getItem(LS_SET)); if(s){ settings = {...settings, ...s, fields:{...DEFAULT_FIELDS, ...(s.fields||{})}}; } } catch(e){}
 
 let state = loadState();
@@ -211,6 +260,98 @@ async function patchRow(rowId, fields){
     });
   } catch(e){ /* Feld-Updates best effort */ }
 }
+
+// ---------- Trainings-Log ----------
+let logRows = [];
+async function loadLog(){
+  if(!settings.logTableId || !settings.token){ logRows = []; return; }
+  try {
+    const res = await fetch(API + settings.logTableId + "/?user_field_names=true&size=200", { headers:{ Authorization:"Token " + settings.token } });
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    logRows = (data.results || []).map(r => ({ id:r.id, date: r[settings.fields.logDate] ? String(r[settings.fields.logDate]).slice(0,10) : null, min: Number(r[settings.fields.logMin]) || 0 }));
+    const t = logRows.find(x => x.date === today());
+    if(t && t.min*60 > (state.day.elapsed || 0)){ state.day.elapsed = t.min*60; saveState(); }
+  } catch(e){ /* Log lokal behalten */ }
+}
+async function syncLog(){
+  if(!settings.logTableId || !settings.token) return;
+  const mins = Math.round((state.day.elapsed/60)*10)/10;
+  if(mins <= 0) return;
+  const hdr = { Authorization:"Token " + settings.token, "Content-Type":"application/json" };
+  try {
+    let row = logRows.find(x => x.date === today());
+    if(!row){
+      const body = {}; body[settings.fields.logDate] = today(); body[settings.fields.logMin] = mins;
+      const res = await fetch(API + settings.logTableId + "/", { method:"POST", headers:hdr, body: JSON.stringify(body), keepalive:true });
+      if(res.ok){ const j = await res.json(); logRows.push({ id:j.id, date:today(), min:mins }); }
+    } else if(mins > row.min){
+      const body = {}; body[settings.fields.logMin] = mins;
+      await fetch(API + settings.logTableId + "/" + row.id + "/", { method:"PATCH", headers:hdr, body: JSON.stringify(body), keepalive:true });
+      row.min = mins;
+    }
+  } catch(e){ /* nächster Sync holt nach */ }
+}
+
+// ---------- Statistik ----------
+let calOffset = 0, goalCelebrated = false;
+function byDayMap(){
+  const m = {};
+  logRows.forEach(r => { if(r.date && r.min > 0) m[r.date] = Math.max(m[r.date] || 0, r.min); });
+  m[today()] = Math.max(m[today()] || 0, state.day.elapsed/60);
+  return m;
+}
+function isoWeekDates(iso){
+  const d = new Date(iso + "T00:00:00Z");
+  const dow = (d.getUTCDay()+6)%7;
+  const out = [];
+  for(let i=0; i<7; i++){ const x = new Date(d); x.setUTCDate(d.getUTCDate()-dow+i); out.push(x.toISOString().slice(0,10)); }
+  return out;
+}
+function renderStats(){
+  const chart = document.getElementById("chart");
+  const goalCard = document.getElementById("goalCard");
+  if(!settings.logTableId){ chart.innerHTML = '<div class="meta" style="margin-top:12px">Log-Tabelle in den Einstellungen hinterlegen (Tabellen-ID).</div>'; goalCard.style.display = "none"; document.getElementById("chartLabels").innerHTML = ""; renderCal({}); return; }
+  const m = byDayMap();
+  const days = [];
+  const now = new Date();
+  for(let i=27; i>=0; i--){
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()-i));
+    const iso = d.toISOString().slice(0,10);
+    days.push({ iso, min: m[iso] || 0, day: d.getUTCDate() });
+  }
+  const max = Math.max(20, ...days.map(x => x.min));
+  chart.innerHTML = days.map(x => '<div class="cbar' + (x.min >= 20 ? " hit" : "") + '" style="height:' + Math.max(2,(x.min/max)*100) + '%; animation:popIn .4s ease" title="' + x.iso + ": " + Math.round(x.min) + ' Min."></div>').join("");
+  document.getElementById("chartLabels").innerHTML = '<div class="chartlabels">' + days.map(x => "<span>" + (x.iso === today() ? "●" : x.day) + "</span>").join("") + "</div>";
+  renderCal(m);
+  const week = isoWeekDates(today());
+  const hitCount = week.filter(d => (m[d] || 0) >= 20).length;
+  goalCard.style.display = "";
+  if(hitCount >= 5){
+    goalCard.innerHTML = '<div class="goal"><span class="trophy">🏆</span><h2>Wochenziel geknackt!</h2><p class="meta">' + hitCount + ' Tage mit 20+ Minuten diese Woche – fantastisch!</p><div class="stars"><span>✨</span><span style="animation-delay:.4s">🌟</span><span style="animation-delay:.8s">✨</span><span style="animation-delay:1.2s">🌟</span></div></div>';
+    if(!goalCelebrated){ goalCelebrated = true; confetti(); setTimeout(confetti, 500); setTimeout(confetti, 1100); setTimeout(confetti, 1800); }
+  } else {
+    goalCard.innerHTML = '<div class="goal" style="padding:12px"><span style="font-size:1.7rem">🎯</span><p class="meta" style="margin:8px 0 0">Tage mit 20+ Min. diese Woche: <b style="color:#0f766e">' + hitCount + ' / 5</b></p><div class="dotrow">' + [0,1,2,3,4].map(i => '<span class="' + (i < hitCount ? "on" : "") + '"></span>').join("") + '</div></div>';
+    goalCelebrated = false;
+  }
+}
+function renderCal(m){
+  const base = new Date(today() + "T00:00:00Z");
+  const y = base.getUTCFullYear(), mo = base.getUTCMonth() + calOffset;
+  const first = new Date(Date.UTC(y, mo, 1));
+  document.getElementById("calTitle").textContent = first.toLocaleDateString("de-DE", { month:"long", year:"numeric", timeZone:"UTC" });
+  const lead = (first.getUTCDay()+6)%7;
+  const dim = new Date(Date.UTC(y, mo+1, 0)).getUTCDate();
+  let html = ["Mo","Di","Mi","Do","Fr","Sa","So"].map(w => '<div class="wd">' + w + "</div>").join("");
+  for(let i=0; i<lead; i++) html += '<div class="calcell off"></div>';
+  for(let d=1; d<=dim; d++){
+    const iso = new Date(Date.UTC(y, mo, d)).toISOString().slice(0,10);
+    const min = m[iso] || 0;
+    html += '<div class="calcell' + (min >= 20 ? " hit" : "") + (iso === today() ? " today" : "") + '">' + (min >= 20 ? "✓" : d) + "</div>";
+  }
+  document.getElementById("cal").innerHTML = html;
+}
+function calNav(d){ calOffset += d; renderStats(); }
 
 // ---------- Plan ----------
 let rows = null;
@@ -338,6 +479,7 @@ function toggleRun(){
   if(state.session.idx >= steps.length) return;
   state.session.running = !state.session.running;
   if(state.session.running){ lastTick = Date.now(); if(!timerId) timerId = setInterval(tick, 250); }
+  else syncLog();
   saveState(); render();
 }
 function tick(){
@@ -348,7 +490,7 @@ function tick(){
   s.remaining = Math.max(0, (s.remaining ?? (step.phase==="work" ? step.p.work : step.p.rest)) - el);
   if(step.phase === "work") state.day.elapsed += el;
   if(s.remaining <= 0){
-    if(step.phase === "work") state.day.stepsDone++;
+    if(step.phase === "work"){ state.day.stepsDone++; syncLog(); }
     s.idx++; s.remaining = null;
     // Übung vollständig geschafft? -> "Erledigt am" in Baserow schreiben
     const fin = steps[s.idx-1];
@@ -375,6 +517,7 @@ function skipStep(){
 function restartSession(){
   const doReset = () => {
     if(timerId){ clearInterval(timerId); timerId = null; }
+    syncLog();
     if(state.plan) state.plan.picks.forEach(p => {
       if(p.done){
         p.done = false;
@@ -517,12 +660,15 @@ async function deleteEx(r){
 function showTab(t){
   document.getElementById("heute").style.display = t==="heute" ? "" : "none";
   document.getElementById("ueb").style.display = t==="ueb" ? "" : "none";
+  document.getElementById("stats").style.display = t==="stats" ? "" : "none";
   document.getElementById("set").style.display = t==="set" ? "" : "none";
   document.getElementById("tabHeute").className = t==="heute" ? "active" : "";
   document.getElementById("tabUeb").className = t==="ueb" ? "active" : "";
+  document.getElementById("tabStats").className = t==="stats" ? "active" : "";
   document.getElementById("tabSet").className = t==="set" ? "active" : "";
   if(t==="heute") reloadRows(false);
   if(t==="ueb"){ reloadRows(false).then(renderUeb); }
+  if(t==="stats"){ loadLog().then(renderStats); }
 }
 function setStatus(kind, msg){
   const el = document.getElementById("status");
@@ -543,6 +689,7 @@ function closeOverlay(){ document.getElementById("overlay").style.display = "non
 function saveSettings(){
   settings.token = document.getElementById("inToken").value.trim();
   settings.tableId = document.getElementById("inTable").value.trim();
+  settings.logTableId = document.getElementById("inLogTable").value.trim();
   settings.fields = {
     name: document.getElementById("fName").value.trim() || DEFAULT_FIELDS.name,
     cat: document.getElementById("fCat").value.trim() || DEFAULT_FIELDS.cat,
@@ -553,7 +700,9 @@ function saveSettings(){
     img: document.getElementById("fBild").value.trim() || DEFAULT_FIELDS.img,
     last: document.getElementById("fLast").value.trim() || DEFAULT_FIELDS.last,
     planD: document.getElementById("fDran").value.trim() || DEFAULT_FIELDS.planD,
-    doneD: document.getElementById("fDone").value.trim() || DEFAULT_FIELDS.doneD
+    doneD: document.getElementById("fDone").value.trim() || DEFAULT_FIELDS.doneD,
+    logDate: document.getElementById("fLogDate").value.trim() || DEFAULT_FIELDS.logDate,
+    logMin: document.getElementById("fLogMin").value.trim() || DEFAULT_FIELDS.logMin
   };
   try { localStorage.setItem(LS_SET, JSON.stringify(settings)); } catch(e){}
   rows = null; reloadRows(true);
@@ -646,7 +795,10 @@ document.getElementById("fBild").value = settings.fields.img;
 document.getElementById("fLast").value = settings.fields.last;
 document.getElementById("fDran").value = settings.fields.planD;
 document.getElementById("fDone").value = settings.fields.doneD;
-window.addEventListener("beforeunload", () => { if(state.session) state.session.running = false; saveState(); });
+document.getElementById("inLogTable").value = settings.logTableId;
+document.getElementById("fLogDate").value = settings.fields.logDate;
+document.getElementById("fLogMin").value = settings.fields.logMin;
+window.addEventListener("beforeunload", () => { if(state.session) state.session.running = false; syncLog(); saveState(); });
 reloadRows(false);
 </script>
 </body>
