@@ -221,7 +221,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.0";
+const VERSION = "v2.1";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -266,7 +266,7 @@ async function fetchRows(){
 }
 async function patchRow(rowId, fields){
   try {
-    await fetch(API + settings.tableId + "/" + rowId + "/", {
+    await fetch(API + settings.tableId + "/" + rowId + "/?user_field_names=true", {
       method:"PATCH", headers:{ Authorization:"Token " + settings.token, "Content-Type":"application/json" },
       body: JSON.stringify(fields)
     });
@@ -295,11 +295,11 @@ async function syncLog(){
     let row = logRows.find(x => x.date === today());
     if(!row){
       const body = {}; body[settings.fields.logDate] = today(); body[settings.fields.logMin] = mins;
-      const res = await fetch(API + settings.logTableId + "/", { method:"POST", headers:hdr, body: JSON.stringify(body), keepalive:true });
+      const res = await fetch(API + settings.logTableId + "/?user_field_names=true", { method:"POST", headers:hdr, body: JSON.stringify(body), keepalive:true });
       if(res.ok){ const j = await res.json(); logRows.push({ id:j.id, date:today(), min:mins }); }
     } else if(mins > row.min){
       const body = {}; body[settings.fields.logMin] = mins;
-      await fetch(API + settings.logTableId + "/" + row.id + "/", { method:"PATCH", headers:hdr, body: JSON.stringify(body), keepalive:true });
+      await fetch(API + settings.logTableId + "/" + row.id + "/?user_field_names=true", { method:"PATCH", headers:hdr, body: JSON.stringify(body), keepalive:true });
       row.min = mins;
     }
   } catch(e){ /* nächster Sync holt nach */ }
@@ -650,7 +650,7 @@ async function saveExForm(r){
   body[settings.fields.img] = document.getElementById("efImg").value.trim() || null;
   if(!body[settings.fields.name]){ return; }
   try {
-    const res = await fetch(API + settings.tableId + (r ? "/" + r.id : "") + "/", {
+    const res = await fetch(API + settings.tableId + (r ? "/" + r.id : "") + "/?user_field_names=true", {
       method: r ? "PATCH" : "POST",
       headers: { Authorization:"Token " + settings.token, "Content-Type":"application/json" },
       body: JSON.stringify(body)
@@ -669,7 +669,7 @@ async function saveExForm(r){
 }
 async function deleteEx(r){
   try {
-    const res = await fetch(API + settings.tableId + "/" + r.id + "/", {
+    const res = await fetch(API + settings.tableId + "/" + r.id + "/?user_field_names=true", {
       method:"DELETE", headers:{ Authorization:"Token " + settings.token }
     });
     if(!res.ok) throw new Error("Baserow: HTTP " + res.status);
