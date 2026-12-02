@@ -115,6 +115,7 @@
     <div class="bar"><div id="barfill" style="width:0%"></div></div>
     <div class="controls">
       <button id="btnMain" class="start" onclick="toggleRun()">▶ Start</button>
+      <button class="skip" onclick="restartSession()">↺ Neustart</button>
       <button class="skip" onclick="skipStep()">⏭ Übergang</button>
     </div>
   </div>
@@ -157,7 +158,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v1.4";
+const VERSION = "v1.5";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -318,6 +319,20 @@ function skipStep(){
   state.session.remaining = null;
   if(state.session.idx >= steps.length){ state.session = null; confetti(); }
   saveState(); render();
+}
+function restartSession(){
+  const doReset = () => {
+    if(timerId){ clearInterval(timerId); timerId = null; }
+    state.session = { idx:0, remaining:null, running:false };
+    state.day.stepsDone = 0;
+    saveState(); closeOverlay(); render();
+  };
+  if(state.day.stepsDone > 0){
+    ask("Neustart?", "Der Timer startet von vorn, dein heutiger Rundenzähler wird auf 0 gesetzt.", [
+      { label:"Neu starten", fn: doReset },
+      { label:"Abbrechen", ghost:true, fn: closeOverlay }
+    ]);
+  } else doReset();
 }
 function fmt(sec){ sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec/60) + ":" + String(sec%60).padStart(2,"0"); }
 function confetti(){
