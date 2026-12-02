@@ -234,7 +234,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.6";
+const VERSION = "v2.7";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -254,6 +254,7 @@ function ensureDay(){
   if(!state.day || state.day.date !== today()){
     state.day = { date: today(), elapsed:0, stepsDone:0, stepsTotal:0 };
   }
+  if(state.preview && state.preview.date !== today()) state.preview = null;
 }
 ensureDay();
 
@@ -444,6 +445,7 @@ async function reloadRows(force){
       state.plan = { date: today(), picks: dranToday.slice().sort((a,b) => a.cat.localeCompare(b.cat)).map(r => ({
         cat: r.cat, rowId: r.id, name: r.name, rounds: r.rounds, work: r.work, rest: r.rest, perSide: r.perSide, img: r.img, done: r.done === today()
       })) };
+      state.preview = null;
       state.session = null;
       saveState();
     } else await buildPlan();
@@ -486,8 +488,11 @@ function commitPlan(picks){
   saveState();
 }
 function buildPlan(){
-  if(!rows || !rows.length){ state.plan = { date: today(), picks: [] }; saveState(); return; }
-  commitPlan(computePicks());
+  if(!rows || !rows.length){ state.plan = { date: today(), picks: [] }; state.preview = null; saveState(); return; }
+  // Erst Vorschau, kein automatischer Commit: "Let's do this" sperrt den Tag
+  state.preview = { date: today(), picks: computePicks() };
+  state.plan = null;
+  saveState();
 }
 function planDuration(picks){
   let sec = 0;
@@ -869,7 +874,9 @@ function render(){
     document.getElementById("planTotal").textContent = "";
   }
   document.getElementById("previewHint").style.display = state.preview ? "block" : "none";
+  const locked = !!(state.plan && state.plan.date === today() && state.plan.picks.length);
   document.getElementById("btnCommit").style.display = state.preview ? "block" : "none";
+  document.getElementById("btnReroll").style.display = locked && !state.preview ? "none" : "block";
   document.getElementById("btnReroll").textContent = state.preview ? "🎲 Nochmal würfeln" : "🎲 Neu würfeln";
 
   steps = state.plan ? stepsFor(state.plan.picks) : [];
