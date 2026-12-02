@@ -214,7 +214,8 @@
     <input type="text" id="fLogDate" placeholder="Datum">
     <input type="text" id="fLogMin" placeholder="Minuten">
     <label>Stimme für Sprachausgabe</label>
-    <select id="inVoice"></select>
+    <select id="inVoice" onchange="testVoice()"></select>
+    <button class="btn" style="background:#eef8f5; color:#0f766e; box-shadow:none; margin-top:8px" onclick="testVoice()">🔊 Stimme testen</button>
     <label>Feldnamen (falls anders benannt)</label>
     <input type="text" id="fName" placeholder="Übung">
     <input type="text" id="fCat" placeholder="Kategorie">
@@ -236,7 +237,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.8";
+const VERSION = "v2.9";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -546,6 +547,12 @@ function pickBestVoice(){
          vs.find(v => /premium|enhanced|plus/i.test(v.name)) ||
          vs.find(v => !/compact|default/i.test(v.name)) ||
          vs[0] || null;
+}
+function testVoice(){
+  settings.voiceName = document.getElementById("inVoice").value || "";
+  try { localStorage.setItem(LS_SET, JSON.stringify(settings)); } catch(e){}
+  stopSpeech();
+  say("Hallo Sarah! Ich lese dir gleich deine Übungen vor. Halbzeit, fünf, vier, drei, zwei, eins.");
 }
 function fillVoiceSelect(){
   const sel = document.getElementById("inVoice");
