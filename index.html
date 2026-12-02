@@ -4,6 +4,10 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Physio-Timer</title>
+<meta name="theme-color" content="#f2faf7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
   :root {
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -65,7 +69,7 @@
   .stat b { display:block; font-size:1.35rem; font-variant-numeric:tabular-nums; color:#0f766e; }
   .stat span { color:#5f8579; font-size:.72rem; }
   label { display:block; font-size:.78rem; color:#4a7268; margin:12px 0 5px; font-weight:600; }
-  input { width:100%; background:#fbfefc; border:1px solid rgba(13,148,136,.22); color:#14342c; border-radius:12px; padding:12px; font-size:.95rem; outline:none; transition:border .15s; }
+  input { width:100%; background:#fbfefc; border:1px solid rgba(13,148,136,.22); color:#14342c; border-radius:12px; padding:12px; font-size:1rem; outline:none; transition:border .15s; }
   input:focus { border-color:var(--accent); }
   .btn { margin-top:16px; width:100%; padding:15px; border-radius:14px; border:none; font-size:1rem; font-weight:700;
          background:linear-gradient(135deg,#14b8a6,#0d9488); color:#fff; box-shadow:0 6px 16px rgba(13,148,136,.3); }
@@ -128,10 +132,7 @@
   <div class="card">
     <b>Tagesplan</b> <span class="meta" id="planDate"></span>
     <div id="picks"></div>
-    <div style="display:flex; gap:8px; margin-top:10px">
-      <button class="swap" style="flex:1; padding:10px" onclick="rerollAll()">🎲 Neu würfeln</button>
-      <button class="swap" style="flex:1; padding:10px" onclick="reloadRowsSoft()">🔄 Neu laden</button>
-    </div>
+    <button class="swap" style="width:100%; padding:10px; margin-top:10px" onclick="rerollAll()">🎲 Neu würfeln</button>
   </div>
 
   <div class="card timer" id="timerCard" style="display:none; flex-direction:column;">
@@ -211,6 +212,7 @@
     <input type="text" id="fDran" placeholder="Dran am">
     <input type="text" id="fDone" placeholder="Erledigt am">
     <button class="btn" onclick="saveSettings()">Speichern</button>
+    <button class="btn" style="background:#eef8f5; color:#0f766e; box-shadow:none; margin-top:8px" onclick="refreshAll()">🔄 Daten neu laden</button>
   </div>
   <div class="footnote">Erwartete Baserow-Felder: Übungen – Übung (Text) · Kategorie (Einfache Auswahl oder Text) · Runden (Zahl, Default 3) · Übung sek (Zahl, Default 40) · Pause sek (Zahl, Default 20) · Pro Bein (Checkbox) · Bild (URL, optional) · Zuletzt gemacht (Datum) · Dran am (Datum) · Erledigt am (Datum). Log-Tabelle – Datum (Datum) · Minuten (Zahl, Dezimalstellen 1 empfohlen). Die Datumsfelder schreibt die App selbst. Token braucht Lese- und Schreibrechte.</div>
 </div>
@@ -219,7 +221,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v1.9";
+const VERSION = "v2.0";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -379,6 +381,7 @@ function calNav(d){ calOffset += d; renderStats(); }
 // ---------- Plan ----------
 let rows = null;
 function reloadRowsSoft(){ rows = null; return reloadRows(false); }
+function refreshAll(){ rows = null; loadLog(); return reloadRows(false); }
 async function reloadRows(force){
   if(!settings.token || !settings.tableId){ render(); return; }
   if(force || !rows){
