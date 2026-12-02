@@ -160,7 +160,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v1.6";
+const VERSION = "v1.7";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -577,6 +577,8 @@ function render(){
       btn.className = "swap"; btn.textContent = "🔄 Tauschen"; btn.onclick = () => swapPick(p.cat);
       div.appendChild(info); div.appendChild(btn); picksEl.appendChild(div);
     });
+  } else if(state.plan && !state.plan.picks.length){
+    picksEl.innerHTML = '<div class="meta">Noch keine Übungen in Baserow – im Tab „Übungen“ hinzufügen.</div>';
   } else if(configured){
     picksEl.innerHTML = '<div class="meta">Lade Übungen aus Baserow …</div>';
   } else {
@@ -587,7 +589,7 @@ function render(){
   const totalWork = state.plan ? state.plan.picks.reduce((n,p) => n + workCount(p), 0) : 0;
 
   const card = document.getElementById("timerCard");
-  if(!state.plan){ card.style.display = "none"; }
+  if(!state.plan || !state.plan.picks.length){ card.style.display = "none"; }
   else {
     card.style.display = "flex";
     const s = state.session;
