@@ -237,7 +237,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.9";
+const VERSION = "v2.10";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -473,6 +473,7 @@ function computePicks(){
 }
 function commitPlan(picks){
   const last = state.lastPicks || {};
+  picks = picks.map(p => ({ ...p, done: false }));
   picks.forEach(p => {
     last[p.cat] = { date: today(), rowId: p.rowId };
     const f = {}; f[settings.fields.last] = today(); f[settings.fields.planD] = today(); f[settings.fields.doneD] = null;
@@ -502,9 +503,11 @@ function planDuration(picks){
   picks.forEach(p => { sec += p.rounds * (p.perSide ? 2 : 1) * (p.work + p.rest); });
   return Math.round(sec/60);
 }
-function rerollAll(){
+async function rerollAll(){
+  if(!rows){ await reloadRows(false); }
   if(!rows || !rows.length) return;
-  state.preview = { picks: computePicks() };
+  state.preview = { date: today(), picks: computePicks() };
+  state.plan = null;
   saveState(); render();
 }
 function commitPreview(){
