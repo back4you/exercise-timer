@@ -111,9 +111,9 @@
   .chartlabels span { flex:1; min-width:0; text-align:center; font-size:.6rem; color:#7d9d92; overflow:hidden; }
   .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:12px; }
   .wd { text-align:center; font-size:.6rem; color:#5f8579; font-weight:700; }
-  .calcell { aspect-ratio:1/.75; border-radius:7px; background:#eef8f5; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:.68rem; color:#4a7268; }
+  .calcell { aspect-ratio:1/.55; border-radius:6px; background:#eef8f5; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:.6rem; color:#4a7268; }
   .calcell.off { background:transparent; border:none; }
-  .calcell.hit { background:linear-gradient(135deg,#14b8a6,#0d9488); color:#fff; font-weight:800; }
+  .calcell.hit { background:linear-gradient(135deg,#14b8a6,#0d9488); color:#fff; font-weight:800; font-size:1.05rem; }
   .calcell.today { outline:2px solid #2dd4bf; outline-offset:1px; }
   .goal { text-align:center; padding:18px; animation:popIn .5s ease; }
   .goal .trophy { font-size:3.2rem; display:inline-block; animation:bounce 1s infinite alternate; }
@@ -242,7 +242,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.17";
+const VERSION = "v2.18";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
