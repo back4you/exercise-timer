@@ -54,7 +54,10 @@
   .roundbig { font-size:1.4rem; font-weight:800; color:#0d9488; margin:3px 0 8px; }
   .pick > div:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
   .pickrow > div { flex:1; min-width:0; overflow-wrap:anywhere; }
-  .roundinfo { color:#5f8579; font-size:.83rem; margin:4px 0 14px; }
+  .roundinfo { color:#5f8579; font-size:.83rem; margin:4px 0 4px; }
+  .nextup { font-size:.85rem; color:#5f8579; margin:0 0 4px; }
+  .nextup b { color:#0f766e; }
+  .remain { font-size:.78rem; color:#7d9d92; margin:0 0 12px; }
   .eximg { max-width:100%; max-height:220px; border-radius:12px; margin:0 auto 12px; display:none; border:1px solid var(--line); background:#f8fdfb; }
   .thumb { width:44px; height:44px; border-radius:10px; object-fit:cover; flex:none; border:1px solid var(--line); margin-right:10px; background:#eef8f5; }
   .pickrow { display:flex; align-items:center; }
@@ -153,6 +156,8 @@
     <div class="roundbig" id="roundbig"></div>
     <img class="eximg" id="exImg" alt="">
     <div class="roundinfo" id="roundinfo"></div>
+    <div class="nextup" id="nextUp"></div>
+    <div class="remain" id="remainToday"></div>
     <div class="bar"><div id="barfill" style="width:0%"></div></div>
     <div class="controls">
       <button id="btnMain" class="start" onclick="toggleRun()">▶ Start</button>
@@ -237,7 +242,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.10";
+const VERSION = "v2.11";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -498,10 +503,14 @@ function buildPlan(){
   state.plan = null;
   saveState();
 }
-function planDuration(picks){
-  let sec = 0;
-  picks.forEach(p => { sec += p.rounds * (p.perSide ? 2 : 1) * (p.work + p.rest); });
-  return Math.round(sec/60);
+function planStats(picks){
+  let work = 0, total = 0;
+  picks.forEach(p => {
+    const n = p.rounds * (p.perSide ? 2 : 1);
+    work += n * p.work;
+    total += n * (p.work + p.rest);
+  });
+  return { work: Math.round(work/60), total: Math.round(total/60) };
 }
 async function rerollAll(){
   if(!rows){ await reloadRows(false); }
@@ -899,7 +908,8 @@ function render(){
       btn.className = "swap"; btn.textContent = "🔄 Tauschen"; btn.onclick = () => swapPick(p.cat);
       div.appendChild(info); div.appendChild(btn); picksEl.appendChild(div);
     });
-    document.getElementById("planTotal").textContent = "⏱ Gesamt: ca. " + planDuration(shownPicks) + " Min.";
+    const ps = planStats(shownPicks);
+    document.getElementById("planTotal").textContent = "⏱ ca. " + ps.work + " Min. aktiv" + (ps.total !== ps.work ? " · " + ps.total + " Min. mit Pausen" : "");
   } else if(configured && rows !== null && !rows.length){
     picksEl.innerHTML = '<div class="meta">Noch keine Übungen in Baserow – im Tab „Übungen“ hinzufügen.</div>';
     document.getElementById("planTotal").textContent = "";
@@ -931,6 +941,8 @@ function render(){
       document.getElementById("current").textContent = "Tagespensum erledigt";
       document.getElementById("roundbig").textContent = "";
       document.getElementById("exImg").style.display = "none";
+      document.getElementById("nextUp").textContent = "";
+      document.getElementById("remainToday").textContent = "";
       document.getElementById("roundinfo").textContent = "";
       document.getElementById("barfill").style.width = "100%";
       const b = document.getElementById("btnMain");
@@ -949,6 +961,20 @@ function render(){
       const exList = s.activePicks ? state.plan.picks.filter(p => s.activePicks.includes(p.rowId)) : state.plan.picks.filter(p => !p.done);
       const exPos = exList.findIndex(p => p.rowId === step.p.rowId) + 1;
       document.getElementById("roundinfo").textContent = "Übung " + exPos + " / " + exList.length;
+      // Vorschau nächste Übung: ab dem letzten Work der aktuellen Übung, spätestens im Rest
+      const nextWork = steps.slice(s.idx+1).find(x => x.phase === "work");
+      const isLastWork = !steps.slice(s.idx+1).some(x => x.phase === "work" && x.p.rowId === step.p.rowId);
+      const nextEl = document.getElementById("nextUp");
+      if(nextWork && nextWork.p.rowId !== step.p.rowId && (step.phase === "rest" || isLastWork)){
+        nextEl.innerHTML = "Als Nächstes: <b>" + nextWork.p.name + (nextWork.side ? " · " + nextWork.side : "") + "</b>";
+      } else if(nextWork && nextWork.p.rowId === step.p.rowId && step.phase === "rest"){
+        nextEl.innerHTML = "Als Nächstes: <b>" + nextWork.p.name + (nextWork.side ? " · " + nextWork.side : "") + "</b>";
+      } else nextEl.textContent = "";
+      // Verbleibende Zeit heute (aktuelle Intervallzeit + alle folgenden Schritte)
+      let remainWall = s.remaining;
+      let remainWork = step.phase === "work" ? s.remaining : 0;
+      steps.slice(s.idx+1).forEach(x => { remainWall += (x.phase === "work" ? x.p.work : x.p.rest); if(x.phase === "work") remainWork += x.p.work; });
+      document.getElementById("remainToday").textContent = "⏳ Noch ca. " + Math.max(0, Math.round(remainWall/60)) + " Min. (" + Math.max(0, Math.round(remainWork/60)) + " aktiv)";
       const dur = step.phase === "work" ? step.p.work : step.p.rest;
       document.getElementById("barfill").style.width = (100*(1 - s.remaining/dur)) + "%";
       document.getElementById("barfill").className = step.phase === "rest" ? "rest" : "";
