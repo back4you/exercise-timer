@@ -244,7 +244,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.15";
+const VERSION = "v2.16";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -383,6 +383,7 @@ function renderStats(){
   document.getElementById("logStatus").textContent = logStatus || "";
   if(!settings.logTableId){ chart.innerHTML = '<div class="meta" style="margin-top:12px">Log-Tabelle in den Einstellungen hinterlegen (Tabellen-ID).</div>'; document.getElementById("chart7").innerHTML = ""; document.getElementById("chart7Labels").innerHTML = ""; document.getElementById("chartLabels").innerHTML = ""; goalCard.style.display = "none"; renderCal({}); return; }
   const m = byDayMap();
+  const now = new Date();
   // 7-Tage-Ansicht oben
   const d7 = [];
   for(let i=6; i>=0; i--){
@@ -398,7 +399,6 @@ function renderStats(){
     (!logRows.length && settings.logTableId ? '<div class="meta" style="color:#b45309; margin-top:8px">Keine Log-Daten gefunden – prüfe Log-Tabellen-ID und Feldnamen (Datum, Minuten) in den Einstellungen.</div>' : "");
   // 28-Tage-Diagramm
   const days = [];
-  const now = new Date();
   for(let i=27; i>=0; i--){
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()-i));
     const iso = d.toISOString().slice(0,10);
