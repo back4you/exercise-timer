@@ -242,7 +242,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.11";
+const VERSION = "v2.12";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -303,15 +303,32 @@ async function patchRow(rowId, fields){
 
 // ---------- Trainings-Log ----------
 let logRows = [];
+function parseLogDay(v){
+  if(v == null) return null;
+  if(typeof v === "object" && v.value != null) v = v.value;
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m) return m[1] + "-" + m[2] + "-" + m[3];
+  m = s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/); // 02/12/2026 oder 2.12.2026 (Tag zuerst)
+  if(m) return m[3] + "-" + String(m[2]).padStart(2,"0") + "-" + String(m[1]).padStart(2,"0");
+  m = s.match(/^(\d{4})[.\/](\d{2})[.\/](\d{2})/);
+  if(m) return m[1] + "-" + m[2] + "-" + m[3];
+  return s.slice(0,10);
+}
+function parseLogMin(v){
+  if(v != null && typeof v === "object" && v.value != null) v = v.value;
+  const n = Number(String(v).replace(",", "."));
+  return isFinite(n) ? n : 0;
+}
 async function loadLog(){
   if(!settings.logTableId || !settings.token){ logRows = []; return; }
   try {
     const res = await fetch(API + settings.logTableId + "/?user_field_names=true&size=200", { headers:{ Authorization:"Token " + settings.token } });
     if(!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
-    logRows = (data.results || []).map(r => ({ id:r.id, date: r[settings.fields.logDate] ? String(r[settings.fields.logDate]).slice(0,10) : null, min: Number(r[settings.fields.logMin]) || 0 }));
-    const t = logRows.find(x => x.date === today());
-    if(t && t.min*60 > (state.day.elapsed || 0)){ state.day.elapsed = t.min*60; saveState(); }
+    logRows = (data.results || []).map(r => ({ id:r.id, date: parseLogDay(r[settings.fields.logDate]), min: parseLogMin(r[settings.fields.logMin]) }));
+    const tSum = logRows.filter(x => x.date === today()).reduce((n,x) => n + x.min, 0);
+    if(tSum*60 > (state.day.elapsed || 0)){ state.day.elapsed = tSum*60; saveState(); }
   } catch(e){ /* Log lokal behalten */ }
 }
 async function syncLog(){
@@ -337,7 +354,7 @@ async function syncLog(){
 let calOffset = 0, goalCelebrated = false;
 function byDayMap(){
   const m = {};
-  logRows.forEach(r => { if(r.date && r.min > 0) m[r.date] = Math.max(m[r.date] || 0, r.min); });
+  logRows.forEach(r => { if(r.date && r.min > 0) m[r.date] = (m[r.date] || 0) + r.min; });
   m[today()] = Math.max(m[today()] || 0, state.day.elapsed/60);
   return m;
 }
@@ -364,7 +381,8 @@ function renderStats(){
   document.getElementById("chart7").innerHTML = d7.map(x =>
     '<div class="cbar' + (x.min >= 20 ? " hit" : "") + '" style="height:' + Math.max(3,(x.min/max7)*100) + '%; animation:popIn .4s ease" title="' + x.iso + ": " + Math.round(x.min) + ' Min."></div>').join("");
   document.getElementById("chart7Labels").innerHTML = '<div class="chart7labels">' + d7.map(x =>
-    "<span>" + x.wd + (x.min > 0 ? "<b>" + Math.round(x.min) + "′</b>" : "") + "</span>").join("") + "</div>";
+    "<span>" + x.wd + (x.min > 0 ? "<b>" + Math.round(x.min) + "′</b>" : "") + "</span>").join("") + "</div>" +
+    (!logRows.length && settings.logTableId ? '<div class="meta" style="color:#b45309; margin-top:8px">Keine Log-Daten gefunden – prüfe Log-Tabellen-ID und Feldnamen (Datum, Minuten) in den Einstellungen.</div>' : "");
   // 28-Tage-Diagramm
   const days = [];
   const now = new Date();
