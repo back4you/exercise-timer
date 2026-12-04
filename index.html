@@ -189,7 +189,6 @@
     <b>Letzte 7 Tage</b>
     <div class="chart7" id="chart7"></div>
     <div id="chart7Labels"></div>
-    <div class="meta" id="logStatus" style="margin-top:6px; font-size:.72rem"></div>
   </div>
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center">
@@ -377,7 +376,6 @@ function isoWeekDates(iso){
 }
 function renderStats(){
   const goalCard = document.getElementById("goalCard");
-  document.getElementById("logStatus").textContent = logStatus || "";
   if(!settings.logTableId){ document.getElementById("chart7").innerHTML = '<div class="meta" style="margin-top:12px">Log-Tabelle in den Einstellungen hinterlegen (Tabellen-ID).</div>'; document.getElementById("chart7Labels").innerHTML = ""; goalCard.style.display = "none"; renderCal({}); return; }
   const m = byDayMap();
   const now = new Date();
