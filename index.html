@@ -115,6 +115,7 @@
   .calcell.off { background:transparent; border:none; }
   .calcell.hit { background:linear-gradient(135deg,#14b8a6,#0d9488); color:#fff; font-weight:800; font-size:1.05rem; }
   .calcell.today { outline:2px solid #2dd4bf; outline-offset:1px; }
+  .hitcheck { background:linear-gradient(135deg,#14b8a6,#0d9488); color:#fff; font-weight:800; font-size:1.05rem; border:none; border-radius:10px; padding:8px 12px; flex:none; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 4px rgba(13,148,136,.3); }
   .goal { text-align:center; padding:18px; animation:popIn .5s ease; }
   .goal .trophy { font-size:3.2rem; display:inline-block; animation:bounce 1s infinite alternate; }
   .goal h2 { margin:10px 0 6px; font-size:1.3rem; background:linear-gradient(90deg,#0d9488,#2dd4bf,#5eead4,#0d9488); background-size:300%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 3s linear infinite; }
@@ -241,7 +242,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.18";
+const VERSION = "v2.19";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -928,10 +929,14 @@ function render(){
       const div = document.createElement("div");
       div.className = "pick";
       const info = document.createElement("div");
-      info.innerHTML = '<div class="cat">' + p.cat + '</div><div class="exname">' + p.name + '</div>' + (p.done && !state.preview ? '<div class="meta">✅ erledigt</div>' : "");
+      info.innerHTML = '<div class="cat">' + p.cat + '</div><div class="exname">' + p.name + '</div>';
       if(p.img){ const im = document.createElement("img"); im.className = "thumb"; im.src = p.img; im.alt = ""; im.loading = "lazy"; info.prepend(im); info.classList.add("pickrow"); }
       const btn = document.createElement("button");
-      btn.className = "swap"; btn.textContent = "🔄 Tauschen"; btn.onclick = () => swapPick(p.cat);
+      if(p.done && !state.preview){
+        btn.className = "hitcheck"; btn.textContent = "✓";
+      } else {
+        btn.className = "swap"; btn.textContent = "🔄"; btn.onclick = () => swapPick(p.cat);
+      }
       div.appendChild(info); div.appendChild(btn); picksEl.appendChild(div);
     });
     const ps = planStats(shownPicks);
