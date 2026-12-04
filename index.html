@@ -223,6 +223,7 @@
     <button class="btn" style="background:#eef8f5; color:#0f766e; box-shadow:none; margin-top:8px" onclick="testVoice()">🔊 Stimme testen</button>
     <label>Feldnamen (falls anders benannt)</label>
     <input type="text" id="fName" placeholder="Übung">
+    <input type="text" id="fKurz" placeholder="Kurztitel">
     <input type="text" id="fCat" placeholder="Kategorie">
     <input type="text" id="fRounds" placeholder="Runden">
     <input type="text" id="fWork" placeholder="Übung sek">
@@ -242,12 +243,12 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.12";
+const VERSION = "v2.13";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
 
-const DEFAULT_FIELDS = { name:"Übung", cat:"Kategorie", rounds:"Runden", work:"Übung sek", rest:"Pause sek", side:"Pro Bein", img:"Bild", last:"Zuletzt gemacht", planD:"Dran am", doneD:"Erledigt am", logDate:"Datum", logMin:"Minuten" };
+const DEFAULT_FIELDS = { name:"Übung", kurz:"Kurztitel", cat:"Kategorie", rounds:"Runden", work:"Übung sek", rest:"Pause sek", side:"Pro Bein", img:"Bild", last:"Zuletzt gemacht", planD:"Dran am", doneD:"Erledigt am", logDate:"Datum", logMin:"Minuten" };
 let settings = { token:"", tableId:"", logTableId:"", fields:{...DEFAULT_FIELDS} };
 try { const s = JSON.parse(localStorage.getItem(LS_SET)); if(s){ settings = {...settings, ...s, fields:{...DEFAULT_FIELDS, ...(s.fields||{})}}; } } catch(e){}
 
@@ -275,6 +276,7 @@ async function fetchRows(){
   return (data.results || []).map(r => ({
     id: r.id,
     name: String(r[settings.fields.name] ?? "").trim() || "(ohne Namen)",
+    kurz: String(r[settings.fields.kurz] ?? "").trim() || null,
     cat: (function(){
       const raw = r[settings.fields.cat];
       let c = "";
@@ -455,7 +457,7 @@ async function reloadRows(force){
     let changed = false;
     state.plan.picks.forEach(p => {
       const r2 = rows.find(x => x.id === p.rowId);
-      if(r2){ p.cat = r2.cat; p.name = r2.name; p.rounds = r2.rounds; p.work = r2.work; p.rest = r2.rest; p.perSide = r2.perSide; p.img = r2.img; p.done = r2.done === today(); }
+      if(r2){ p.cat = r2.cat; p.name = r2.name; p.kurz = r2.kurz; p.rounds = r2.rounds; p.work = r2.work; p.rest = r2.rest; p.perSide = r2.perSide; p.img = r2.img; p.done = r2.done === today(); }
       else { p.gone = true; changed = true; }
     });
     const before = state.plan.picks.length;
@@ -469,7 +471,7 @@ async function reloadRows(force){
     const dranToday = rows.filter(r => r.dran === today());
     if(dranToday.length){
       state.plan = { date: today(), picks: dranToday.slice().sort((a,b) => a.cat.localeCompare(b.cat)).map(r => ({
-        cat: r.cat, rowId: r.id, name: r.name, rounds: r.rounds, work: r.work, rest: r.rest, perSide: r.perSide, img: r.img, done: r.done === today()
+        cat: r.cat, rowId: r.id, name: r.name, kurz: r.kurz, rounds: r.rounds, work: r.work, rest: r.rest, perSide: r.perSide, img: r.img, done: r.done === today()
       })) };
       state.preview = null;
       state.session = null;
@@ -490,7 +492,7 @@ function computePicks(){
     if(fresh.length) pool = fresh;
     pool = pool.slice().sort((a,b) => (a.last ? Date.parse(a.last) : 0) - (b.last ? Date.parse(b.last) : 0) || Math.random()-0.5);
     const pick = pool[0];
-    picks.push({ cat, rowId: pick.id, name: pick.name, rounds: pick.rounds, work: pick.work, rest: pick.rest, perSide: pick.perSide, img: pick.img, done: pick.done === today() });
+    picks.push({ cat, rowId: pick.id, name: pick.name, kurz: pick.kurz, rounds: pick.rounds, work: pick.work, rest: pick.rest, perSide: pick.perSide, img: pick.img, done: pick.done === today() });
   }
   return picks;
 }
@@ -551,7 +553,7 @@ function swapPick(cat){
   ask("Übung tauschen", "", opts.map(o => ({ label:o.name, cls:"exopt", fn: () => {
     const p = target.find(p => p.cat === cat);
     const oldId = p.rowId;
-    p.rowId = o.id; p.name = o.name; p.rounds = o.rounds; p.work = o.work; p.rest = o.rest; p.perSide = o.perSide; p.img = o.img; p.done = false;
+    p.rowId = o.id; p.name = o.name; p.kurz = o.kurz; p.rounds = o.rounds; p.work = o.work; p.rest = o.rest; p.perSide = o.perSide; p.img = o.img; p.done = false;
     if(isPreview){ saveState(); closeOverlay(); render(); return; }
     state.lastPicks[cat] = { date: today(), rowId: o.id };
     state.session = null; state.day.stepsDone = 0;
@@ -565,6 +567,7 @@ function swapPick(cat){
 
 // ---------- Sprachausgabe ----------
 const ZAHL = { 1:"eins", 2:"zwei", 3:"drei", 4:"vier", 5:"fünf" };
+const RUNDENW = { 1:"Erste", 2:"Zweite", 3:"Dritte", 4:"Vierte", 5:"Fünfte", 6:"Sechste", 7:"Siebte", 8:"Achte", 9:"Neunte", 10:"Zehnte" };
 let lastStepKey = null, spokenHalf = false, spokenCount = 99;
 function getDeVoices(){
   if(!("speechSynthesis" in window)) return [];
@@ -614,8 +617,11 @@ function speechTick(step, remaining){
   const key = state.session ? state.session.idx + ":" + step.phase : "";
   if(key !== lastStepKey){
     lastStepKey = key; spokenHalf = false; spokenCount = 99;
-    if(step.phase === "work") say(step.p.name + (step.side ? ", " + step.side : ""));
-    else say("Pause");
+    if(step.phase === "work"){
+      const nm = step.p.kurz || step.p.name;
+      const rund = step.round === step.p.rounds ? "Letzte Runde. " : (RUNDENW[step.round] ? RUNDENW[step.round] + " Runde. " : "Runde " + step.round + ". ");
+      say(rund + nm + (step.side ? ", " + step.side : ""));
+    } else say("Pause");
   }
   const dur = step.phase === "work" ? step.p.work : step.p.rest;
   if(step.phase === "work" && !spokenHalf && dur >= 20 && remaining <= dur/2){
@@ -670,7 +676,7 @@ function tick(){
   const now = Date.now(); const el = (now - lastTick)/1000; lastTick = now;
   const step = steps[s.idx];
   s.remaining = Math.max(0, (s.remaining ?? (step.phase==="work" ? step.p.work : step.p.rest)) - el);
-  if(step.phase === "work") state.day.elapsed += el;
+  state.day.elapsed += el; // Zeitangabe inkl. Pausen: jede laufende Sekunde zählt
   speechTick(step, s.remaining);
   if(s.remaining <= 0){
     if(step.phase === "work"){ state.day.stepsDone++; syncLog(); }
@@ -777,6 +783,7 @@ function openExForm(r){
   const panel = document.getElementById("panel");
   panel.innerHTML = "<h3>" + (isNew ? "Neue Übung" : "Übung bearbeiten") + "</h3>" +
     '<label>Übung</label><input type="text" id="efName">' +
+    '<label>Kurztitel (optional, für die Sprachansage)</label><input type="text" id="efKurz" placeholder="z. B. Krallen">' +
     '<label>Kategorie</label><select id="efCat">' + catOpts.map(c => '<option value="' + c + '">' + c + "</option>").join("") + '</select>' +
     '<button type="button" id="efCatNew" style="width:100%; padding:10px; margin-top:6px; border-radius:12px; border:1px dashed rgba(13,148,136,.35); background:transparent; color:#0f766e; font-size:.85rem; font-weight:600" onclick="efNewCat()">+ Neue Kategorie (bei Einfach-Auswahl: Option vorher in Baserow anlegen)</button>' +
     '<label>Runden</label><input type="number" id="efRounds" min="1" max="9">' +
@@ -786,6 +793,7 @@ function openExForm(r){
     '<label style="display:flex; align-items:center; gap:8px"><input type="checkbox" id="efSide" style="width:auto"> Pro Bein</label>';
   const v = (id, val) => { document.getElementById(id).value = val; };
   v("efName", isNew ? "" : r.name);
+  v("efKurz", isNew ? "" : (r.kurz || ""));
   v("efRounds", isNew ? 3 : r.rounds);
   v("efWork", isNew ? 40 : r.work);
   v("efRest", isNew ? 20 : r.rest);
@@ -813,6 +821,7 @@ function openExForm(r){
 async function saveExForm(r){
   const body = {};
   body[settings.fields.name] = document.getElementById("efName").value.trim();
+  body[settings.fields.kurz] = document.getElementById("efKurz").value.trim() || null;
   body[settings.fields.cat] = document.getElementById("efCat").value.trim();
   body[settings.fields.rounds] = Math.max(1, Math.round(Number(document.getElementById("efRounds").value) || 3));
   body[settings.fields.work] = Math.max(5, Math.round(Number(document.getElementById("efWork").value) || 40));
@@ -891,6 +900,7 @@ function saveSettings(){
   settings.voiceName = document.getElementById("inVoice").value || "";
   settings.fields = {
     name: document.getElementById("fName").value.trim() || DEFAULT_FIELDS.name,
+    kurz: document.getElementById("fKurz").value.trim() || DEFAULT_FIELDS.kurz,
     cat: document.getElementById("fCat").value.trim() || DEFAULT_FIELDS.cat,
     rounds: document.getElementById("fRounds").value.trim() || DEFAULT_FIELDS.rounds,
     work: document.getElementById("fWork").value.trim() || DEFAULT_FIELDS.work,
@@ -927,7 +937,7 @@ function render(){
       div.appendChild(info); div.appendChild(btn); picksEl.appendChild(div);
     });
     const ps = planStats(shownPicks);
-    document.getElementById("planTotal").textContent = "⏱ ca. " + ps.work + " Min. aktiv" + (ps.total !== ps.work ? " · " + ps.total + " Min. mit Pausen" : "");
+    document.getElementById("planTotal").textContent = "⏱ Gesamt: ca. " + ps.total + " Min. (inkl. Pausen)";
   } else if(configured && rows !== null && !rows.length){
     picksEl.innerHTML = '<div class="meta">Noch keine Übungen in Baserow – im Tab „Übungen“ hinzufügen.</div>';
     document.getElementById("planTotal").textContent = "";
@@ -990,9 +1000,8 @@ function render(){
       } else nextEl.textContent = "";
       // Verbleibende Zeit heute (aktuelle Intervallzeit + alle folgenden Schritte)
       let remainWall = s.remaining;
-      let remainWork = step.phase === "work" ? s.remaining : 0;
-      steps.slice(s.idx+1).forEach(x => { remainWall += (x.phase === "work" ? x.p.work : x.p.rest); if(x.phase === "work") remainWork += x.p.work; });
-      document.getElementById("remainToday").textContent = "⏳ Noch ca. " + Math.max(0, Math.round(remainWall/60)) + " Min. (" + Math.max(0, Math.round(remainWork/60)) + " aktiv)";
+      steps.slice(s.idx+1).forEach(x => { remainWall += (x.phase === "work" ? x.p.work : x.p.rest); });
+      document.getElementById("remainToday").textContent = "⏳ Noch ca. " + Math.max(0, Math.round(remainWall/60)) + " Min.";
       const dur = step.phase === "work" ? step.p.work : step.p.rest;
       document.getElementById("barfill").style.width = (100*(1 - s.remaining/dur)) + "%";
       document.getElementById("barfill").className = step.phase === "rest" ? "rest" : "";
@@ -1016,6 +1025,7 @@ function render(){
 document.getElementById("inToken").value = settings.token;
 document.getElementById("inTable").value = settings.tableId;
 document.getElementById("fName").value = settings.fields.name;
+document.getElementById("fKurz").value = settings.fields.kurz;
 document.getElementById("fCat").value = settings.fields.cat;
 document.getElementById("fRounds").value = settings.fields.rounds;
 document.getElementById("fWork").value = settings.fields.work;
