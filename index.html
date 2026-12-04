@@ -201,6 +201,7 @@
   </div>
   <div class="card">
     <b>Trainingszeit · letzte 28 Tage</b>
+    <div class="meta" id="logStatus" style="margin-top:4px; color:#5f8579"></div>
     <div class="chart" id="chart"></div>
     <div id="chartLabels"></div>
   </div>
@@ -243,7 +244,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.13";
+const VERSION = "v2.14";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -305,6 +306,7 @@ async function patchRow(rowId, fields){
 
 // ---------- Trainings-Log ----------
 let logRows = [];
+let logStatus = "";
 function parseLogDay(v){
   if(v == null) return null;
   if(typeof v === "object" && v.value != null) v = v.value;
@@ -323,7 +325,7 @@ function parseLogMin(v){
   return isFinite(n) ? n : 0;
 }
 async function loadLog(){
-  if(!settings.logTableId || !settings.token){ logRows = []; return; }
+  if(!settings.logTableId || !settings.token){ logRows = []; logStatus = "Kein Token oder keine Log-Tabellen-ID hinterlegt – in den Einstellungen eintragen."; return; }
   try {
     const res = await fetch(API + settings.logTableId + "/?user_field_names=true&size=200", { headers:{ Authorization:"Token " + settings.token } });
     if(!res.ok) throw new Error("HTTP " + res.status);
@@ -331,7 +333,9 @@ async function loadLog(){
     logRows = (data.results || []).map(r => ({ id:r.id, date: parseLogDay(r[settings.fields.logDate]), min: parseLogMin(r[settings.fields.logMin]) }));
     const tSum = logRows.filter(x => x.date === today()).reduce((n,x) => n + x.min, 0);
     if(tSum*60 > (state.day.elapsed || 0)){ state.day.elapsed = tSum*60; saveState(); }
-  } catch(e){ /* Log lokal behalten */ }
+    const noDate = logRows.filter(x => !x.date).length;
+    logStatus = logRows.length + " Zeilen geladen" + (noDate ? " · " + noDate + " ohne lesbares Datum" : "") + ".";
+  } catch(e){ logStatus = "Fehler beim Laden der Log-Tabelle: " + e.message; }
 }
 async function syncLog(){
   if(!settings.logTableId || !settings.token) return;
@@ -370,6 +374,7 @@ function isoWeekDates(iso){
 function renderStats(){
   const chart = document.getElementById("chart");
   const goalCard = document.getElementById("goalCard");
+  document.getElementById("logStatus").textContent = logStatus || "";
   if(!settings.logTableId){ chart.innerHTML = '<div class="meta" style="margin-top:12px">Log-Tabelle in den Einstellungen hinterlegen (Tabellen-ID).</div>'; document.getElementById("chart7").innerHTML = ""; document.getElementById("chart7Labels").innerHTML = ""; document.getElementById("chartLabels").innerHTML = ""; goalCard.style.display = "none"; renderCal({}); return; }
   const m = byDayMap();
   // 7-Tage-Ansicht oben
