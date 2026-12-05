@@ -251,7 +251,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.22";
+const VERSION = "v2.23";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -361,15 +361,34 @@ async function syncLog(){
     if(!logRows.length) await loadLog(); // verhindert Doppel-Zeilen, wenn Statistik heute noch nicht geöffnet wurde
     let row = logRows.find(x => x.date === today());
     if(!row){
-      const body = {}; body[settings.fields.logDate] = today(); body[settings.fields.logMin] = mins;
-      const res = await fetch(API + settings.logTableId + "/?user_field_names=true", { method:"POST", headers:hdr, body: JSON.stringify(body), keepalive:true });
-      if(res.ok){ syncError = ""; const j = await res.json(); logRows.push({ id:j.id, date:today(), min:mins }); }
+      let body = {}; body[settings.fields.logDate] = today(); body[settings.fields.logMin] = mins;
+      let res = await fetch(API + settings.logTableId + "/?user_field_names=true", { method:"POST", headers:hdr, body: JSON.stringify(body), keepalive:true });
+      let savedMin = mins;
+      if(!res.ok){
+        const txt = await res.text().catch(() => "");
+        if(/max_decimal_places/.test(txt)){
+          // Baserow-Feld erlaubt keine Dezimalstellen -> auf ganze Minuten ausweichen
+          body[settings.fields.logMin] = Math.round(mins);
+          savedMin = Math.round(mins);
+          res = await fetch(API + settings.logTableId + "/?user_field_names=true", { method:"POST", headers:hdr, body: JSON.stringify(body), keepalive:true });
+        }
+      }
+      if(res.ok){ syncError = ""; const j = await res.json(); logRows.push({ id:j.id, date:today(), min:savedMin }); }
       else { try { syncError = "Log speichern fehlgeschlagen (POST " + res.status + "): " + (await res.text()).slice(0,200); } catch(e){ syncError = "Log speichern fehlgeschlagen (POST " + res.status + ")"; } }
     } else if(mins > row.min){
-      const body = {}; body[settings.fields.logMin] = mins;
-      const res = await fetch(API + settings.logTableId + "/" + row.id + "/?user_field_names=true", { method:"PATCH", headers:hdr, body: JSON.stringify(body), keepalive:true });
+      let body = {}; body[settings.fields.logMin] = mins;
+      let res = await fetch(API + settings.logTableId + "/" + row.id + "/?user_field_names=true", { method:"PATCH", headers:hdr, body: JSON.stringify(body), keepalive:true });
+      let savedMin = mins;
+      if(!res.ok){
+        const txt = await res.text().catch(() => "");
+        if(/max_decimal_places/.test(txt)){
+          body[settings.fields.logMin] = Math.round(mins);
+          savedMin = Math.round(mins);
+          res = await fetch(API + settings.logTableId + "/" + row.id + "/?user_field_names=true", { method:"PATCH", headers:hdr, body: JSON.stringify(body), keepalive:true });
+        }
+      }
       // Nur bei bestätigtem Erfolg lokal hochsetzen, sonst wird beim nächsten Sync erneut versucht
-      if(res.ok){ syncError = ""; row.min = mins; }
+      if(res.ok){ syncError = ""; row.min = savedMin; }
       else { try { syncError = "Log speichern fehlgeschlagen (PATCH " + res.status + "): " + (await res.text()).slice(0,200); } catch(e){ syncError = "Log speichern fehlgeschlagen (PATCH " + res.status + ")"; } }
     }
   } catch(e){ /* nächster Sync holt nach */ }
