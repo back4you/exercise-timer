@@ -47,6 +47,12 @@
   .swap:active { transform:scale(.96); background:rgba(13,148,136,.16); }
   .timer { text-align:center; padding:22px 16px; }
   .phase { font-size:.78rem; text-transform:uppercase; letter-spacing:.22em; color:#5f8579; font-weight:700; }
+  .phaseWord { font-size:1.35rem; font-weight:900; letter-spacing:.18em; margin-top:4px; }
+  .card.timer.phase-work { background:linear-gradient(135deg,#dff8f0,#b6edd8); border-color:rgba(13,148,136,.45); }
+  .card.timer.phase-rest { background:linear-gradient(135deg,#fdf3e0,#f8e6c4); border-color:rgba(180,83,9,.4); }
+  .phase-work .phaseWord { color:#0f766e; }
+  .phase-rest .phaseWord { color:#b45309; }
+  .phase-rest .time { color:#b45309; }
   .time { font-size:4.6rem; font-weight:800; margin:8px 0 4px; font-variant-numeric:tabular-nums; line-height:1; letter-spacing:-.03em;
           color:#0f766e; text-shadow:0 4px 24px rgba(13,148,136,.25); transition:color .2s; }
   .time.rest { color:#0369a1; }
@@ -155,6 +161,7 @@
 
   <div class="card timer" id="timerCard" style="display:none; flex-direction:column;">
     <div class="phase" id="phase"></div>
+    <div class="phaseWord" id="phaseWord"></div>
     <div class="time" id="time">0:40</div>
     <div class="current" id="current"></div>
     <div class="roundbig" id="roundbig"></div>
@@ -228,6 +235,7 @@
     <input type="text" id="fWork" placeholder="Übung sek">
     <input type="text" id="fRest" placeholder="Pause sek">
     <input type="text" id="fSide" placeholder="Pro Bein">
+    <input type="text" id="fBlock" placeholder="Blockweise">
     <input type="text" id="fBild" placeholder="Bild">
     <input type="text" id="fLast" placeholder="Zuletzt gemacht">
     <input type="text" id="fDran" placeholder="Dran am">
@@ -235,19 +243,19 @@
     <button class="btn" onclick="saveSettings()">Speichern</button>
     <button class="btn" style="background:#eef8f5; color:#0f766e; box-shadow:none; margin-top:8px" onclick="refreshAll()">🔄 Daten neu laden</button>
   </div>
-  <div class="footnote">Erwartete Baserow-Felder: Übungen – Übung (Text) · Kategorie (Einfache Auswahl oder Text) · Runden (Zahl, Default 3) · Übung sek (Zahl, Default 40) · Pause sek (Zahl, Default 20) · Pro Bein (Checkbox) · Bild (URL, optional) · Zuletzt gemacht (Datum) · Dran am (Datum) · Erledigt am (Datum). Log-Tabelle – Datum (Datum) · Minuten (Zahl, Dezimalstellen 1 empfohlen). Die Datumsfelder schreibt die App selbst. Token braucht Lese- und Schreibrechte.</div>
+  <div class="footnote">Erwartete Baserow-Felder: Übungen – Übung (Text) · Kurztitel (Text, optional) · Kategorie (Einfache Auswahl oder Text) · Runden (Zahl, Default 3) · Übung sek (Zahl, Default 40) · Pause sek (Zahl, Default 20) · Pro Bein (Checkbox) · Blockweise (Checkbox, nur bei Pro Bein) · Bild (URL, optional) · Zuletzt gemacht (Datum) · Dran am (Datum) · Erledigt am (Datum). Log-Tabelle – Datum (Datum) · Minuten (Zahl, Dezimalstellen 1 empfohlen). Die Datumsfelder schreibt die App selbst. Token braucht Lese- und Schreibrechte.</div>
 </div>
 
 <div id="overlay"><div class="panel" id="panel"></div></div>
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.19";
+const VERSION = "v2.20";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
 
-const DEFAULT_FIELDS = { name:"Übung", kurz:"Kurztitel", cat:"Kategorie", rounds:"Runden", work:"Übung sek", rest:"Pause sek", side:"Pro Bein", img:"Bild", last:"Zuletzt gemacht", planD:"Dran am", doneD:"Erledigt am", logDate:"Datum", logMin:"Minuten" };
+const DEFAULT_FIELDS = { name:"Übung", kurz:"Kurztitel", cat:"Kategorie", rounds:"Runden", work:"Übung sek", rest:"Pause sek", side:"Pro Bein", block:"Blockweise", img:"Bild", last:"Zuletzt gemacht", planD:"Dran am", doneD:"Erledigt am", logDate:"Datum", logMin:"Minuten" };
 let settings = { token:"", tableId:"", logTableId:"", fields:{...DEFAULT_FIELDS} };
 try { const s = JSON.parse(localStorage.getItem(LS_SET)); if(s){ settings = {...settings, ...s, fields:{...DEFAULT_FIELDS, ...(s.fields||{})}}; } } catch(e){}
 
@@ -276,6 +284,7 @@ async function fetchRows(){
     id: r.id,
     name: String(r[settings.fields.name] ?? "").trim() || "(ohne Namen)",
     kurz: String(r[settings.fields.kurz] ?? "").trim() || null,
+    block: r[settings.fields.block] === true || r[settings.fields.block] === "true" || r[settings.fields.block] === "wahr",
     cat: (function(){
       const raw = r[settings.fields.cat];
       let c = "";
@@ -456,7 +465,7 @@ async function reloadRows(force){
     let changed = false;
     state.plan.picks.forEach(p => {
       const r2 = rows.find(x => x.id === p.rowId);
-      if(r2){ p.cat = r2.cat; p.name = r2.name; p.kurz = r2.kurz; p.rounds = r2.rounds; p.work = r2.work; p.rest = r2.rest; p.perSide = r2.perSide; p.img = r2.img; p.done = r2.done === today(); }
+      if(r2){ p.cat = r2.cat; p.name = r2.name; p.kurz = r2.kurz; p.rounds = r2.rounds; p.work = r2.work; p.rest = r2.rest; p.perSide = r2.perSide; p.block = r2.block; p.img = r2.img; p.done = r2.done === today(); }
       else { p.gone = true; changed = true; }
     });
     const before = state.plan.picks.length;
@@ -470,7 +479,7 @@ async function reloadRows(force){
     const dranToday = rows.filter(r => r.dran === today());
     if(dranToday.length){
       state.plan = { date: today(), picks: dranToday.slice().sort((a,b) => a.cat.localeCompare(b.cat)).map(r => ({
-        cat: r.cat, rowId: r.id, name: r.name, kurz: r.kurz, rounds: r.rounds, work: r.work, rest: r.rest, perSide: r.perSide, img: r.img, done: r.done === today()
+        cat: r.cat, rowId: r.id, name: r.name, kurz: r.kurz, rounds: r.rounds, work: r.work, rest: r.rest, perSide: r.perSide, block: r.block, img: r.img, done: r.done === today()
       })) };
       state.preview = null;
       state.session = null;
@@ -491,7 +500,7 @@ function computePicks(){
     if(fresh.length) pool = fresh;
     pool = pool.slice().sort((a,b) => (a.last ? Date.parse(a.last) : 0) - (b.last ? Date.parse(b.last) : 0) || Math.random()-0.5);
     const pick = pool[0];
-    picks.push({ cat, rowId: pick.id, name: pick.name, kurz: pick.kurz, rounds: pick.rounds, work: pick.work, rest: pick.rest, perSide: pick.perSide, img: pick.img, done: pick.done === today() });
+    picks.push({ cat, rowId: pick.id, name: pick.name, kurz: pick.kurz, rounds: pick.rounds, work: pick.work, rest: pick.rest, perSide: pick.perSide, block: pick.block, img: pick.img, done: pick.done === today() });
   }
   return picks;
 }
@@ -552,7 +561,7 @@ function swapPick(cat){
   ask("Übung tauschen", "", opts.map(o => ({ label:o.name, cls:"exopt", fn: () => {
     const p = target.find(p => p.cat === cat);
     const oldId = p.rowId;
-    p.rowId = o.id; p.name = o.name; p.kurz = o.kurz; p.rounds = o.rounds; p.work = o.work; p.rest = o.rest; p.perSide = o.perSide; p.img = o.img; p.done = false;
+    p.rowId = o.id; p.name = o.name; p.kurz = o.kurz; p.rounds = o.rounds; p.work = o.work; p.rest = o.rest; p.perSide = o.perSide; p.block = o.block; p.img = o.img; p.done = false;
     if(isPreview){ saveState(); closeOverlay(); render(); return; }
     state.lastPicks[cat] = { date: today(), rowId: o.id };
     state.session = null; state.day.stepsDone = 0;
@@ -637,9 +646,15 @@ function stepsFor(picks){
   picks.forEach(p => {
     if(active ? !active.includes(p.rowId) : p.done) return;
     const sides = p.perSide ? ["links","rechts"] : [""];
-    for(let r=0; r<p.rounds; r++) for(const s of sides){
+    const pushRound = (r, s) => {
       steps.push({ p, round:r+1, side:s, phase:"work" });
       steps.push({ p, round:r+1, side:s, phase:"rest" });
+    };
+    if(p.perSide && p.block){
+      // Blockweise: erst eine Seite komplett (alle Runden), dann die andere
+      for(const s of sides) for(let r=0; r<p.rounds; r++) pushRound(r, s);
+    } else {
+      for(let r=0; r<p.rounds; r++) for(const s of sides) pushRound(r, s);
     }
   });
   return steps;
@@ -789,7 +804,8 @@ function openExForm(r){
     '<label>Übung sek</label><input type="number" id="efWork" min="5" max="600">' +
     '<label>Pause sek</label><input type="number" id="efRest" min="0" max="600">' +
     '<label>Bild (URL, optional)</label><input type="url" id="efImg" placeholder="https://…">' +
-    '<label style="display:flex; align-items:center; gap:8px"><input type="checkbox" id="efSide" style="width:auto"> Pro Bein</label>';
+    '<label style="display:flex; align-items:center; gap:8px"><input type="checkbox" id="efSide" style="width:auto"> Pro Bein</label>' +
+    '<label style="display:flex; align-items:center; gap:8px; margin-top:6px" id="efBlockRow"><input type="checkbox" id="efBlock" style="width:auto"> Blockweise (erst eine Seite komplett, dann die andere)</label>';
   const v = (id, val) => { document.getElementById(id).value = val; };
   v("efName", isNew ? "" : r.name);
   v("efKurz", isNew ? "" : (r.kurz || ""));
@@ -798,6 +814,10 @@ function openExForm(r){
   v("efRest", isNew ? 20 : r.rest);
   v("efImg", isNew ? "" : (r.img || ""));
   document.getElementById("efSide").checked = isNew ? false : r.perSide;
+  document.getElementById("efBlock").checked = isNew ? false : !!r.block;
+  const syncBlockRow = () => { document.getElementById("efBlockRow").style.display = document.getElementById("efSide").checked ? "flex" : "none"; };
+  document.getElementById("efSide").onchange = syncBlockRow;
+  syncBlockRow();
   v("efCat", isNew ? (catOpts[0] || "") : r.cat);
   const bSave = document.createElement("button");
   bSave.textContent = "Speichern"; bSave.onclick = () => saveExForm(r);
@@ -826,6 +846,7 @@ async function saveExForm(r){
   body[settings.fields.work] = Math.max(5, Math.round(Number(document.getElementById("efWork").value) || 40));
   body[settings.fields.rest] = Math.max(0, Math.round(Number(document.getElementById("efRest").value) || 0));
   body[settings.fields.side] = document.getElementById("efSide").checked;
+  body[settings.fields.block] = document.getElementById("efSide").checked && document.getElementById("efBlock").checked;
   body[settings.fields.img] = document.getElementById("efImg").value.trim() || null;
   if(!body[settings.fields.name]){ return; }
   try {
@@ -905,6 +926,7 @@ function saveSettings(){
     work: document.getElementById("fWork").value.trim() || DEFAULT_FIELDS.work,
     rest: document.getElementById("fRest").value.trim() || DEFAULT_FIELDS.rest,
     side: document.getElementById("fSide").value.trim() || DEFAULT_FIELDS.side,
+    block: document.getElementById("fBlock").value.trim() || DEFAULT_FIELDS.block,
     img: document.getElementById("fBild").value.trim() || DEFAULT_FIELDS.img,
     last: document.getElementById("fLast").value.trim() || DEFAULT_FIELDS.last,
     planD: document.getElementById("fDran").value.trim() || DEFAULT_FIELDS.planD,
@@ -961,6 +983,7 @@ function render(){
   const totalWork = state.plan ? state.plan.picks.reduce((n,p) => n + workCount(p), 0) : 0;
 
   const card = document.getElementById("timerCard");
+  card.classList.remove("phase-work", "phase-rest");
   if(!state.plan || !state.plan.picks.length){ card.style.display = "none"; }
   else {
     card.style.display = "flex";
@@ -970,6 +993,7 @@ function render(){
       document.getElementById("time").textContent = "🎉";
       document.getElementById("time").className = "time";
       document.getElementById("current").textContent = "Tagespensum erledigt";
+      document.getElementById("phaseWord").textContent = "";
       document.getElementById("roundbig").textContent = "";
       document.getElementById("exImg").style.display = "none";
       document.getElementById("nextUp").textContent = "";
@@ -985,6 +1009,8 @@ function render(){
       document.getElementById("phase").textContent = step.phase === "work" ? "ÜBUNG" : "PAUSE";
       document.getElementById("time").textContent = fmt(s.remaining);
       document.getElementById("time").className = "time" + (step.phase === "rest" ? " rest" : "");
+      card.classList.add(step.phase === "work" ? "phase-work" : "phase-rest");
+      document.getElementById("phaseWord").textContent = step.phase === "work" ? "ÜBUNG" : "PAUSE";
       document.getElementById("current").textContent = step.p.name;
       document.getElementById("roundbig").textContent = "Runde " + step.round + "/" + step.p.rounds + (step.side ? " · " + step.side : "");
       const exImg = document.getElementById("exImg");
@@ -1029,6 +1055,7 @@ document.getElementById("inToken").value = settings.token;
 document.getElementById("inTable").value = settings.tableId;
 document.getElementById("fName").value = settings.fields.name;
 document.getElementById("fKurz").value = settings.fields.kurz;
+document.getElementById("fBlock").value = settings.fields.block;
 document.getElementById("fCat").value = settings.fields.cat;
 document.getElementById("fRounds").value = settings.fields.rounds;
 document.getElementById("fWork").value = settings.fields.work;
