@@ -53,6 +53,8 @@
   .phase-work .phaseWord { color:#0f766e; }
   .phase-rest .phaseWord { color:#b45309; }
   .phase-rest .time { color:#b45309; }
+  .eximg.paused { filter:grayscale(1); opacity:.35; }
+  .eximg { transition:filter .3s ease, opacity .3s ease; }
   .time { font-size:4.6rem; font-weight:800; margin:8px 0 4px; font-variant-numeric:tabular-nums; line-height:1; letter-spacing:-.03em;
           color:#0f766e; text-shadow:0 4px 24px rgba(13,148,136,.25); transition:color .2s; }
   .time.rest { color:#0369a1; }
@@ -160,7 +162,6 @@
   </div>
 
   <div class="card timer" id="timerCard" style="display:none; flex-direction:column;">
-    <div class="phase" id="phase"></div>
     <div class="phaseWord" id="phaseWord"></div>
     <div class="time" id="time">0:40</div>
     <div class="current" id="current"></div>
@@ -251,7 +252,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.23";
+const VERSION = "v2.24";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -560,10 +561,11 @@ function buildPlan(){
 }
 function planStats(picks){
   let work = 0, total = 0;
-  picks.forEach(p => {
+  picks.forEach((p, i) => {
     const n = p.rounds * (p.perSide ? 2 : 1);
     work += n * p.work;
-    total += n * (p.work + p.rest);
+    // Pausen dazwischen wie konfiguriert, Übergang zur nächsten Übung fix 20s
+    total += n * p.work + (n-1) * p.rest + (i === picks.length - 1 ? 0 : 20);
   });
   return { work: Math.round(work/60), total: Math.round(total/60) };
 }
@@ -658,7 +660,7 @@ function speechTick(step, remaining){
       say(rund + nm + (step.side ? ", " + step.side : ""));
     } else say("Pause");
   }
-  const dur = step.phase === "work" ? step.p.work : step.p.rest;
+  const dur = step.dur;
   if(step.phase === "work" && !spokenHalf && dur >= 20 && remaining <= dur/2){
     spokenHalf = true; say("Halbzeit");
   }
@@ -670,18 +672,22 @@ function speechTick(step, remaining){
 function stepsFor(picks){
   const active = state.session && state.session.activePicks;
   const steps = [];
-  picks.forEach(p => {
-    if(active ? !active.includes(p.rowId) : p.done) return;
+  const plan = [];
+  picks.forEach(p => { if(active ? !active.includes(p.rowId) : p.done) return; plan.push(p); });
+  plan.forEach((p, pi) => {
     const sides = p.perSide ? ["links","rechts"] : [""];
-    const pushRound = (r, s) => {
-      steps.push({ p, round:r+1, side:s, phase:"work" });
-      steps.push({ p, round:r+1, side:s, phase:"rest" });
+    const isLastPick = pi === plan.length - 1;
+    const pushRound = (r, s, last) => {
+      steps.push({ p, round:r+1, side:s, phase:"work", dur:p.work });
+      // Letzte Pause eines Übungsblocks = fix 20s Übergang zur nächsten Übung
+      steps.push({ p, round:r+1, side:s, phase:"rest", dur:(!isLastPick && last) ? 20 : p.rest });
     };
+    const lastRound = (r, s) => r === p.rounds-1 && s === sides[sides.length-1];
     if(p.perSide && p.block){
       // Blockweise: erst eine Seite komplett (alle Runden), dann die andere
-      for(const s of sides) for(let r=0; r<p.rounds; r++) pushRound(r, s);
+      for(const s of sides) for(let r=0; r<p.rounds; r++) pushRound(r, s, lastRound(r, s));
     } else {
-      for(let r=0; r<p.rounds; r++) for(const s of sides) pushRound(r, s);
+      for(let r=0; r<p.rounds; r++) for(const s of sides) pushRound(r, s, lastRound(r, s));
     }
   });
   return steps;
@@ -716,7 +722,7 @@ function tick(){
   if(!s || !s.running){ if(timerId){ clearInterval(timerId); timerId = null; } return; }
   const now = Date.now(); const el = (now - lastTick)/1000; lastTick = now;
   const step = steps[s.idx];
-  s.remaining = Math.max(0, (s.remaining ?? (step.phase==="work" ? step.p.work : step.p.rest)) - el);
+  s.remaining = Math.max(0, (s.remaining ?? step.dur) - el);
   state.day.elapsed += el; // Zeitangabe inkl. Pausen: jede laufende Sekunde zählt
   speechTick(step, s.remaining);
   if(s.remaining <= 0){
@@ -1016,7 +1022,7 @@ function render(){
     card.style.display = "flex";
     const s = state.session;
     if(!s || s.idx >= steps.length){
-      document.getElementById("phase").textContent = "Pensum";
+      document.getElementById("phaseWord").textContent = "Pensum";
       document.getElementById("time").textContent = "🎉";
       document.getElementById("time").className = "time";
       document.getElementById("current").textContent = "Tagespensum erledigt";
@@ -1032,8 +1038,7 @@ function render(){
       b.onclick = restartSession;
     } else {
       const step = steps[s.idx];
-      if(s.remaining === null) s.remaining = step.phase === "work" ? step.p.work : step.p.rest;
-      document.getElementById("phase").textContent = step.phase === "work" ? "ÜBUNG" : "PAUSE";
+      if(s.remaining === null) s.remaining = step.dur;
       document.getElementById("time").textContent = fmt(s.remaining);
       document.getElementById("time").className = "time" + (step.phase === "rest" ? " rest" : "");
       card.classList.add(step.phase === "work" ? "phase-work" : "phase-rest");
@@ -1042,6 +1047,7 @@ function render(){
       document.getElementById("roundbig").textContent = "Runde " + step.round + "/" + step.p.rounds + (step.side ? " · " + step.side : "");
       const exImg = document.getElementById("exImg");
       if(step.p.img){ exImg.src = step.p.img; exImg.style.display = "block"; } else { exImg.style.display = "none"; }
+      exImg.classList.toggle("paused", step.phase === "rest");
       const exList = s.activePicks ? state.plan.picks.filter(p => s.activePicks.includes(p.rowId)) : state.plan.picks.filter(p => !p.done);
       const exPos = exList.findIndex(p => p.rowId === step.p.rowId) + 1;
       document.getElementById("roundinfo").textContent = "Übung " + exPos + " / " + exList.length;
@@ -1056,9 +1062,9 @@ function render(){
       } else nextEl.textContent = "";
       // Verbleibende Zeit heute (aktuelle Intervallzeit + alle folgenden Schritte)
       let remainWall = s.remaining;
-      steps.slice(s.idx+1).forEach(x => { remainWall += (x.phase === "work" ? x.p.work : x.p.rest); });
+      steps.slice(s.idx+1).forEach(x => { remainWall += x.dur; });
       document.getElementById("remainToday").textContent = "⏳ Noch ca. " + Math.max(0, Math.round(remainWall/60)) + " Min.";
-      const dur = step.phase === "work" ? step.p.work : step.p.rest;
+      const dur = step.dur;
       document.getElementById("barfill").style.width = (100*(1 - s.remaining/dur)) + "%";
       document.getElementById("barfill").className = step.phase === "rest" ? "rest" : "";
       const b = document.getElementById("btnMain");
