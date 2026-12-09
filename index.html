@@ -2,7 +2,6 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8" />
-<!-- build-marker: 2026-12-09-v2.27 -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Physio-Timer</title>
 <meta name="theme-color" content="#f2faf7">
@@ -160,7 +159,6 @@
       <button class="swap" id="btnReroll" style="flex:1; padding:10px" onclick="rerollAll()">🎲 Neu würfeln</button>
       <button class="swap" id="btnCommit" style="flex:1; padding:10px; display:none; background:rgba(13,148,136,.18)" onclick="commitPreview()">🔒 Let's do this</button>
     </div>
-    <button class="ghost" id="btnExternal" style="display:none; width:100%; margin-top:8px" onclick="openExternalForm()">🏥 Übungen woanders gemacht (z. B. Physiotherapie)</button>
   </div>
 
   <div class="card timer" id="timerCard" style="display:none; flex-direction:column;">
@@ -254,7 +252,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.27";
+const VERSION = "v2.25";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -950,45 +948,6 @@ function ask(title, text, buttons){
 }
 function closeOverlay(){ document.getElementById("overlay").style.display = "none"; }
 
-// Übungen woanders gemacht (z. B. Physiotherapie): Tag als erledigt markieren + Zeit eintragen
-function openExternalForm(){
-  const p = document.getElementById("panel");
-  p.innerHTML = "<h3>Anders trainiert</h3>" +
-    '<label style="display:flex; align-items:center; gap:8px"><input type="checkbox" id="extCheck" style="width:auto" checked> Ich hab meine Übungen für heute gemacht</label>' +
-    '<label style="margin-top:12px">Trainingszeit heute (Minuten)</label>' +
-    '<input type="number" id="extMin" min="1" step="1" placeholder="z. B. 20" inputmode="numeric">' +
-    '<p class="meta" style="margin:8px 0 0">Trägt die Zeit ins Trainings-Log ein und markiert alle heutigen Übungen als erledigt (auch in Baserow, für die Wochen-Rotation).</p>';
-  const bOk = document.createElement("button");
-  bOk.textContent = "Eintragen"; bOk.onclick = () => applyExternal();
-  p.appendChild(bOk);
-  const bCancel = document.createElement("button");
-  bCancel.textContent = "Abbrechen"; bCancel.className = "ghost"; bCancel.onclick = closeOverlay;
-  p.appendChild(bCancel);
-  document.getElementById("overlay").style.display = "flex";
-}
-function applyExternal(){
-  const checked = document.getElementById("extCheck").checked;
-  const min = Number(document.getElementById("extMin").value);
-  if(!checked || !isFinite(min) || min <= 0){ closeOverlay(); return; }
-  // 1) Zeit: übernimmt den höheren Wert (bereits per App trainierte Minuten bleiben erhalten)
-  const target = min*60;
-  if(target > (state.day.elapsed || 0)) state.day.elapsed = target;
-  syncLog();
-  // 2) Alle heutigen Übungen als erledigt markieren (lokal + Baserow)
-  if(state.plan && state.plan.date === today()){
-    state.plan.picks.forEach(p => {
-      if(!p.done){
-        p.done = true;
-        const f = {}; f[settings.fields.doneD] = today();
-        patchRow(p.rowId, f);
-      }
-    });
-    state.session = null;
-  }
-  saveState(); closeOverlay(); render();
-  confetti(); say("Super, alles erledigt!");
-}
-
 function saveSettings(){
   settings.token = document.getElementById("inToken").value.trim();
   settings.tableId = document.getElementById("inTable").value.trim();
@@ -1054,7 +1013,6 @@ function render(){
   document.getElementById("btnCommit").style.display = state.preview ? "block" : "none";
   document.getElementById("btnReroll").style.display = locked && !state.preview ? "none" : "block";
   document.getElementById("btnReroll").textContent = state.preview ? "🎲 Nochmal würfeln" : "🎲 Neu würfeln";
-  document.getElementById("btnExternal").style.display = locked ? "block" : "none";
 
   steps = state.plan ? stepsFor(state.plan.picks) : [];
   const totalWork = state.plan ? state.plan.picks.reduce((n,p) => n + workCount(p), 0) : 0;
@@ -1121,3 +1079,42 @@ function render(){
   document.getElementById("btnVoice").textContent = settings.voice === false ? "🔇" : "🔊";
   document.getElementById("statElapsed").textContent = fmt(state.day.elapsed);
   document.getElementById("statDone").textContent = doneCount();
+  document.getElementById("statTotal").textContent = totalWork;
+
+  const f = document.getElementById("foot");
+  if(f) f.textContent = "Exercise-Timer " + VERSION;
+}
+
+// Init
+document.getElementById("inToken").value = settings.token;
+document.getElementById("inTable").value = settings.tableId;
+document.getElementById("fName").value = settings.fields.name;
+document.getElementById("fKurz").value = settings.fields.kurz;
+document.getElementById("fBlock").value = settings.fields.block;
+document.getElementById("fCat").value = settings.fields.cat;
+document.getElementById("fRounds").value = settings.fields.rounds;
+document.getElementById("fWork").value = settings.fields.work;
+document.getElementById("fRest").value = settings.fields.rest;
+document.getElementById("fSide").value = settings.fields.side;
+document.getElementById("fBild").value = settings.fields.img;
+document.getElementById("fLast").value = settings.fields.last;
+document.getElementById("fDran").value = settings.fields.planD;
+document.getElementById("fDone").value = settings.fields.doneD;
+document.getElementById("inLogTable").value = settings.logTableId;
+document.getElementById("fLogDate").value = settings.fields.logDate;
+document.getElementById("fLogMin").value = settings.fields.logMin;
+window.addEventListener("beforeunload", () => { if(state.session) state.session.running = false; syncLog(); saveState(); });
+// Beim Zurückkehren zur App (Tab/App wieder sichtbar): Häkchen & Minuten frisch abgleichen
+document.addEventListener("visibilitychange", () => {
+  if(!document.hidden && settings.token && settings.tableId){
+    if(state.session && state.session.running) return; // laufendes Training nicht anfassen
+    reloadRows(false);
+    if(settings.logTableId) loadLog();
+  }
+});
+if("speechSynthesis" in window){ speechSynthesis.onvoiceschanged = fillVoiceSelect; fillVoiceSelect(); }
+reloadRows(false);
+if(settings.token && settings.logTableId) loadLog(); // Abgleich + Selbstheilung schon beim App-Start
+</script>
+</body>
+</html>
