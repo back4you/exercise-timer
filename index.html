@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8" />
+<!-- build-marker: 2026-12-09-v2.27 -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Physio-Timer</title>
 <meta name="theme-color" content="#f2faf7">
@@ -253,7 +254,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.26";
+const VERSION = "v2.27";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -1120,5 +1121,3 @@ function render(){
   document.getElementById("btnVoice").textContent = settings.voice === false ? "🔇" : "🔊";
   document.getElementById("statElapsed").textContent = fmt(state.day.elapsed);
   document.getElementById("statDone").textContent = doneCount();
-  document.getElementById("statTotal").textContent = totalWork;
-
