@@ -54,6 +54,9 @@
   .phase-rest .phaseWord { color:#b45309; }
   .phase-rest .time { color:#b45309; }
   .eximg.paused { filter:grayscale(1); opacity:.35; }
+  .restday { text-align:center; padding:26px 12px; }
+  .restday b { font-size:1.25rem; }
+  .restemoji { font-size:3rem; margin-bottom:6px; }
   .eximg { transition:filter .3s ease, opacity .3s ease; }
   .time { font-size:4.6rem; font-weight:800; margin:8px 0 4px; font-variant-numeric:tabular-nums; line-height:1; letter-spacing:-.03em;
           color:#0f766e; text-shadow:0 4px 24px rgba(13,148,136,.25); transition:color .2s; }
@@ -138,6 +141,14 @@
   @keyframes spin { to { transform:rotate(360deg) scale(1.2); } }
   @keyframes popIn { from { transform:scale(.6); opacity:0; } to { transform:scale(1); opacity:1; } }
 </style>
+<script>
+/* Boot-Diagnose: beweist, ob JavaScript im Browser läuft, bevor die Haupt-App startet.
+   Bleibt diese Zeile sichtbar und die App reagiert trotzdem nicht, ist der Haupt-Script-Block kaputt. */
+document.addEventListener("DOMContentLoaded", function(){
+  var el = document.getElementById("status");
+  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.31 geladen – Einstellungen öffnen.";
+});
+</script>
 </head>
 <body>
 <h1>Physio-Timer</h1>
@@ -260,7 +271,7 @@
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.30";
+const VERSION = "v2.31";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -454,7 +465,7 @@ function renderStats(){
     hint.style.display = tagMode ? "block" : "none";
     hint.textContent = tagMode === "physio"
       ? "🏥 Tippe im Kalender auf Tage, die als Physio-Tag gelten sollen (20 Min. werden eingetragen). Nochmal auf den Button tippen zum Beenden."
-      : "🌴 Tippe im Kalender auf Tage, die als bewusster Rest-Tag gelten sollen. Nochmal auf den Button tippen zum Beenden.";
+      : "🌴 Tippe im Kalender auf Tage, die als bewusster Rest-Tag gelten sollen. Erneutes Tippen auf einen 🌴-Tag entfernt die Markierung. Nochmal auf den Button tippen zum Beenden.";
   }
   // Wochenziel-Karte nur zeigen, wenn das Ziel erreicht ist (Überraschungs-Feier)
   const week = isoWeekDates(today());
@@ -500,6 +511,18 @@ function toggleTagMode(kind){
 async function tagDay(iso){
   if(!tagMode) return;
   const target = tagMode === "physio" ? 20 : -99;
+  // Bereits als Rest-Tag markierter Tag nochmal getippt -> Markierung entfernen
+  const exist = logRows.find(x => x.date === iso);
+  if(tagMode === "rest" && exist && exist.min === -99){
+    const hdr0 = { Authorization:"Token " + settings.token, "Content-Type":"application/json" };
+    const body0 = {}; body0[settings.fields.logMin] = 0;
+    try {
+      const res0 = await fetch(API + settings.logTableId + "/" + exist.id + "/?user_field_names=true", { method:"PATCH", headers:hdr0, body: JSON.stringify(body0) });
+      if(!res0.ok) throw new Error("HTTP " + res0.status);
+      syncError = "";
+    } catch(e){ syncError = "Markierung entfernen fehlgeschlagen: " + e.message; }
+    await loadLog(); render(); renderStats(); return;
+  }
   if(iso === today() && target === 20){
     if((state.day.elapsed || 0) < 20*60){ state.day.elapsed = 20*60; saveState(); }
     syncLog();
@@ -520,7 +543,7 @@ async function tagDay(iso){
     syncError = "";
   } catch(e){ syncError = "Tag (" + iso + ") speichern fehlgeschlagen: " + e.message; }
   await loadLog();
-  renderStats();
+  render(); renderStats();
 }
 
 // ---------- Kategorie-Optionen aus Felddefinition ----------
@@ -1074,9 +1097,21 @@ function saveSettings(){
 function render(){
   ensureDay();
   const configured = !!(settings.token && settings.tableId);
+  const restToday = logRows.some(x => x.date === today() && x.min === -99);   // bewusster Ruhetag heute
   document.getElementById("planDate").textContent = state.plan ? "· " + state.plan.date : "";
   const picksEl = document.getElementById("picks");
   picksEl.innerHTML = "";
+  if(restToday){
+    // Ruhetag: Heute-Ansicht zeigt bewusste Pause, nichts klickbar, kein Timer
+    picksEl.innerHTML = '<div class="restday"><div class="restemoji">🌴</div><b>Ruhetag</b><div class="meta" style="margin-top:6px">Heute ist bewusst Pause – kein Fail, gut so!<br>Der Tagesplan kommt morgen wieder. Aufheben lässt sich der Rest-Tag in der Statistik (🌴 nochmal auf den Tag tippen = Markierung entfernen).</div></div>';
+    document.getElementById("planTotal").textContent = "🌴 Bewusster Rest-Tag";
+    document.getElementById("btnReroll").style.display = "none";
+    document.getElementById("btnCommit").style.display = "none";
+    document.getElementById("btnExternal").style.display = "none";
+    document.getElementById("previewHint").style.display = "none";
+    document.getElementById("timerCard").style.display = "none";
+    return;
+  }
   const shownPicks = state.preview ? state.preview.picks : (state.plan ? state.plan.picks : []);
   if(shownPicks.length){
     shownPicks.forEach(p => {
@@ -1133,3 +1168,86 @@ function render(){
       document.getElementById("remainToday").textContent = "";
       document.getElementById("roundinfo").textContent = "";
       document.getElementById("barfill").style.width = "100%";
+      const b = document.getElementById("btnMain");
+      b.textContent = "▶ Von vorn"; b.className = "start";
+      b.onclick = restartSession;
+    } else {
+      const step = steps[s.idx];
+      if(s.remaining === null) s.remaining = step.dur;
+      document.getElementById("time").textContent = fmt(s.remaining);
+      document.getElementById("time").className = "time" + (step.phase === "rest" ? " rest" : "");
+      card.classList.add(step.phase === "work" ? "phase-work" : "phase-rest");
+      document.getElementById("phaseWord").textContent = step.phase === "work" ? "ÜBUNG" : "PAUSE";
+      document.getElementById("current").textContent = step.p.name;
+      document.getElementById("roundbig").textContent = "Runde " + step.round + "/" + step.p.rounds + (step.side ? " · " + step.side : "");
+      const exImg = document.getElementById("exImg");
+      if(step.p.img){ exImg.src = step.p.img; exImg.style.display = "block"; } else { exImg.style.display = "none"; }
+      exImg.classList.toggle("paused", step.phase === "rest");
+      const exList = s.activePicks ? state.plan.picks.filter(p => s.activePicks.includes(p.rowId)) : state.plan.picks.filter(p => !p.done);
+      const exPos = exList.findIndex(p => p.rowId === step.p.rowId) + 1;
+      document.getElementById("roundinfo").textContent = "Übung " + exPos + " / " + exList.length;
+      // Vorschau nächste Übung: ab dem letzten Work der aktuellen Übung, spätestens im Rest
+      const nextWork = steps.slice(s.idx+1).find(x => x.phase === "work");
+      const isLastWork = !steps.slice(s.idx+1).some(x => x.phase === "work" && x.p.rowId === step.p.rowId);
+      const nextEl = document.getElementById("nextUp");
+      if(nextWork && nextWork.p.rowId !== step.p.rowId && (step.phase === "rest" || isLastWork)){
+        nextEl.innerHTML = "Als Nächstes: <b>" + nextWork.p.name + (nextWork.side ? " · " + nextWork.side : "") + "</b>";
+      } else if(nextWork && nextWork.p.rowId === step.p.rowId && step.phase === "rest"){
+        nextEl.innerHTML = "Als Nächstes: <b>" + nextWork.p.name + (nextWork.side ? " · " + nextWork.side : "") + "</b>";
+      } else nextEl.textContent = "";
+      // Verbleibende Zeit heute (aktuelle Intervallzeit + alle folgenden Schritte)
+      let remainWall = s.remaining;
+      steps.slice(s.idx+1).forEach(x => { remainWall += x.dur; });
+      document.getElementById("remainToday").textContent = "⏳ Noch ca. " + Math.max(0, Math.round(remainWall/60)) + " Min.";
+      const dur = step.dur;
+      document.getElementById("barfill").style.width = (100*(1 - s.remaining/dur)) + "%";
+      document.getElementById("barfill").className = step.phase === "rest" ? "rest" : "";
+      const b = document.getElementById("btnMain");
+      b.textContent = s.running ? "⏸ Pause" : "▶ Weiter";
+      b.className = s.running ? "pause" : "start";
+      b.onclick = toggleRun;
+    }
+  }
+
+  document.getElementById("btnVoice").textContent = settings.voice === false ? "🔇" : "🔊";
+  document.getElementById("statElapsed").textContent = fmt(state.day.elapsed);
+  document.getElementById("statDone").textContent = doneCount();
+  document.getElementById("statTotal").textContent = totalWork;
+
+  const f = document.getElementById("foot");
+  if(f) f.textContent = "Exercise-Timer " + VERSION;
+}
+
+// Init
+document.getElementById("inToken").value = settings.token;
+document.getElementById("inTable").value = settings.tableId;
+document.getElementById("fName").value = settings.fields.name;
+document.getElementById("fKurz").value = settings.fields.kurz;
+document.getElementById("fBlock").value = settings.fields.block;
+document.getElementById("fCat").value = settings.fields.cat;
+document.getElementById("fRounds").value = settings.fields.rounds;
+document.getElementById("fWork").value = settings.fields.work;
+document.getElementById("fRest").value = settings.fields.rest;
+document.getElementById("fSide").value = settings.fields.side;
+document.getElementById("fBild").value = settings.fields.img;
+document.getElementById("fLast").value = settings.fields.last;
+document.getElementById("fDran").value = settings.fields.planD;
+document.getElementById("fDone").value = settings.fields.doneD;
+document.getElementById("inLogTable").value = settings.logTableId;
+document.getElementById("fLogDate").value = settings.fields.logDate;
+document.getElementById("fLogMin").value = settings.fields.logMin;
+window.addEventListener("beforeunload", () => { if(state.session) state.session.running = false; syncLog(); saveState(); });
+// Beim Zurückkehren zur App (Tab/App wieder sichtbar): Häkchen & Minuten frisch abgleichen
+document.addEventListener("visibilitychange", () => {
+  if(!document.hidden && settings.token && settings.tableId){
+    if(state.session && state.session.running) return; // laufendes Training nicht anfassen
+    reloadRows(false);
+    if(settings.logTableId) loadLog();
+  }
+});
+if("speechSynthesis" in window){ speechSynthesis.onvoiceschanged = fillVoiceSelect; fillVoiceSelect(); }
+reloadRows(false);
+if(settings.token && settings.logTableId) loadLog(); // Abgleich + Selbstheilung schon beim App-Start
+</script>
+</body>
+</html>
