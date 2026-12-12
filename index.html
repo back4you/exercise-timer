@@ -148,7 +148,7 @@
    Bleibt diese Zeile sichtbar und die App reagiert trotzdem nicht, ist der Haupt-Script-Block kaputt. */
 document.addEventListener("DOMContentLoaded", function(){
   var el = document.getElementById("status");
-  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.34 geladen – Einstellungen öffnen.";
+  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.35 geladen – Einstellungen öffnen.";
 });
 </script>
 </head>
@@ -189,6 +189,7 @@ document.addEventListener("DOMContentLoaded", function(){
     <div class="bar"><div id="barfill" style="width:0%"></div></div>
     <div class="controls">
       <button id="btnMain" class="start" onclick="toggleRun()">▶ Start</button>
+      <button id="btnExtra" class="start" style="display:none; background:linear-gradient(135deg,#f59e0b,#d97706)" onclick="extraRound()">➕ Extra</button>
       <button class="skip" onclick="restartSession()">↺</button>
       <button class="skip" onclick="skipStep()">⏭</button>
       <button class="skip" id="btnVoice" style="flex:0 0 56px" onclick="toggleVoice()">🔊</button>
@@ -273,7 +274,7 @@ document.addEventListener("DOMContentLoaded", function(){
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.34";
+const VERSION = "v2.35";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -582,6 +583,18 @@ async function reloadRows(force){
   // Laufenden Tagesplan mit frischen Übungswerten abgleichen (ohne Neuwürfeln)
   if(rows && state.plan && state.plan.date === today()){
     let changed = false;
+    const dranToday = rows.filter(r => r.dran === today());
+    if(dranToday.length){
+      // Gerätewechsel innerhalb des Physio-Tags: Pick-Set an Baserow angleichen
+      const dranIds = dranToday.map(r => r.id);
+      const kept = state.plan.picks.filter(p => dranIds.includes(p.rowId));
+      const keptIds = kept.map(p => p.rowId);
+      const added = dranToday.filter(r => !keptIds.includes(r.id)).map(r => ({
+        cat: r.cat, rowId: r.id, name: r.name, kurz: r.kurz, rounds: r.rounds, work: r.work, rest: r.rest, perSide: r.perSide, block: r.block, img: r.img, done: r.done === today()
+      }));
+      if(kept.length !== state.plan.picks.length || added.length) changed = true;
+      state.plan.picks = kept.concat(added).sort((a,b) => a.cat.localeCompare(b.cat));
+    }
     state.plan.picks.forEach(p => {
       const r2 = rows.find(x => x.id === p.rowId);
       if(r2){ p.cat = r2.cat; p.name = r2.name; p.kurz = r2.kurz; p.rounds = r2.rounds; p.work = r2.work; p.rest = r2.rest; p.perSide = r2.perSide; p.block = r2.block; p.img = r2.img; p.done = r2.done === today(); }
@@ -841,6 +854,14 @@ function skipStep(){
   state.session.idx++;
   state.session.remaining = null;
   if(state.session.idx >= steps.length){ state.session = null; confetti(); }
+  saveState(); render();
+}
+function extraRound(){
+  // Nicht-destruktive Zusatz-Runde: alle Übungen erneut, Erledigt-Flags & Rundenzähler bleiben
+  if(!state.plan || !state.plan.picks.length) return;
+  if(timerId){ clearInterval(timerId); timerId = null; }
+  stopSpeech(); lastStepKey = null; syncLog();
+  state.session = { idx:0, remaining:null, running:false, activePicks: state.plan.picks.map(p => p.rowId) };
   saveState(); render();
 }
 function restartSession(){
@@ -1158,7 +1179,7 @@ function render(){
 
   const card = document.getElementById("timerCard");
   card.classList.remove("phase-work", "phase-rest");
-  if(!state.plan || !state.plan.picks.length){ card.style.display = "none"; }
+  if(!state.plan || !state.plan.picks.length){ card.style.display = "none"; document.getElementById("btnExtra").style.display = "none"; }
   else {
     card.style.display = "flex";
     const s = state.session;
@@ -1177,7 +1198,10 @@ function render(){
       const b = document.getElementById("btnMain");
       b.textContent = "▶ Von vorn"; b.className = "start";
       b.onclick = restartSession;
+      const bx = document.getElementById("btnExtra");
+      bx.style.display = "inline-block"; bx.textContent = "➕ Extra-Runde";
     } else {
+      document.getElementById("btnExtra").style.display = "none";
       const step = steps[s.idx];
       if(s.remaining === null) s.remaining = step.dur;
       document.getElementById("time").textContent = fmt(s.remaining);
