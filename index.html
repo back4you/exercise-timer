@@ -148,7 +148,7 @@
    Bleibt diese Zeile sichtbar und die App reagiert trotzdem nicht, ist der Haupt-Script-Block kaputt. */
 document.addEventListener("DOMContentLoaded", function(){
   var el = document.getElementById("status");
-  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.35 geladen – Einstellungen öffnen.";
+  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.36 geladen – Einstellungen öffnen.";
 });
 </script>
 </head>
@@ -190,6 +190,7 @@ document.addEventListener("DOMContentLoaded", function(){
     <div class="controls">
       <button id="btnMain" class="start" onclick="toggleRun()">▶ Start</button>
       <button id="btnExtra" class="start" style="display:none; background:linear-gradient(135deg,#f59e0b,#d97706)" onclick="extraRound()">➕ Extra</button>
+      <button id="btnResync" class="skip" style="display:none; flex:0 0 56px" onclick="refreshAll()" title="Daten aus Baserow neu laden">🔄</button>
       <button class="skip" onclick="restartSession()">↺</button>
       <button class="skip" onclick="skipStep()">⏭</button>
       <button class="skip" id="btnVoice" style="flex:0 0 56px" onclick="toggleVoice()">🔊</button>
@@ -274,7 +275,7 @@ document.addEventListener("DOMContentLoaded", function(){
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.35";
+const VERSION = "v2.36";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -332,12 +333,21 @@ async function fetchRows(){
   }));
 }
 async function patchRow(rowId, fields){
-  try {
-    await fetch(API + settings.tableId + "/" + rowId + "/?user_field_names=true", {
-      method:"PATCH", headers:{ Authorization:"Token " + settings.token, "Content-Type":"application/json" },
-      body: JSON.stringify(fields)
-    });
-  } catch(e){ /* Feld-Updates best effort */ }
+  for(let attempt = 0; attempt < 2; attempt++){
+    try {
+      const res = await fetch(API + settings.tableId + "/" + rowId + "/?user_field_names=true", {
+        method:"PATCH", headers:{ Authorization:"Token " + settings.token, "Content-Type":"application/json" },
+        body: JSON.stringify(fields)
+      });
+      if(res.ok){
+        if(syncError){ syncError = ""; renderStats(); }
+        return true;
+      }
+    } catch(e){ /* gleich nochmal probieren */ }
+  }
+  syncError = "Synchronisierung fehlgeschlagen – Änderung evtl. nicht in Baserow gespeichert. „Daten neu laden“ probieren.";
+  setStatus("err", syncError);
+  return false;
 }
 
 // ---------- Trainings-Log ----------
@@ -856,6 +866,13 @@ function skipStep(){
   if(state.session.idx >= steps.length){ state.session = null; confetti(); }
   saveState(); render();
 }
+function reopenPick(p){
+  // Übung wieder öffnen: Erledigt-Flag lokal + in Baserow entfernen, Timer macht dann hier weiter
+  p.done = false;
+  const f = {}; f[settings.fields.doneD] = null;
+  patchRow(p.rowId, f);
+  saveState(); render();
+}
 function extraRound(){
   // Nicht-destruktive Zusatz-Runde: alle Übungen erneut, Erledigt-Flags & Rundenzähler bleiben
   if(!state.plan || !state.plan.picks.length) return;
@@ -1150,6 +1167,8 @@ function render(){
       const btn = document.createElement("button");
       if(p.done && !state.preview){
         btn.className = "hitcheck"; btn.textContent = "✓";
+        btn.title = "Als offen zurücksetzen (z. B. wenn die Übung noch nicht wirklich fertig ist)";
+        btn.onclick = () => reopenPick(p);
       } else {
         btn.className = "swap"; btn.textContent = "🔄"; btn.onclick = () => swapPick(p.cat);
       }
@@ -1179,15 +1198,15 @@ function render(){
 
   const card = document.getElementById("timerCard");
   card.classList.remove("phase-work", "phase-rest");
-  if(!state.plan || !state.plan.picks.length){ card.style.display = "none"; document.getElementById("btnExtra").style.display = "none"; }
+  if(!state.plan || !state.plan.picks.length){ card.style.display = "none"; document.getElementById("btnExtra").style.display = "none"; document.getElementById("btnResync").style.display = "none"; }
   else {
     card.style.display = "flex";
     const s = state.session;
-    if(!s || s.idx >= steps.length){
+    if((s && s.idx >= steps.length) || (!s && !steps.length)){
       document.getElementById("phaseWord").textContent = "Pensum";
       document.getElementById("time").textContent = "🎉";
       document.getElementById("time").className = "time";
-      document.getElementById("current").textContent = "Tagespensum erledigt";
+      document.getElementById("current").textContent = "Tagespensum erledigt · " + state.plan.picks.filter(p => p.done).length + "/" + state.plan.picks.length + " Übungen ✓";
       document.getElementById("phaseWord").textContent = "";
       document.getElementById("roundbig").textContent = "";
       document.getElementById("exImg").style.display = "none";
@@ -1200,11 +1219,15 @@ function render(){
       b.onclick = restartSession;
       const bx = document.getElementById("btnExtra");
       bx.style.display = "inline-block"; bx.textContent = "➕ Extra-Runde";
+      document.getElementById("btnResync").style.display = "inline-block";
     } else {
       document.getElementById("btnExtra").style.display = "none";
-      const step = steps[s.idx];
-      if(s.remaining === null) s.remaining = step.dur;
-      document.getElementById("time").textContent = fmt(s.remaining);
+      document.getElementById("btnResync").style.display = "none";
+      // Anzeige-Sitzung: ohne echte Session einfach den ersten offenen Schritt zeigen (Start-Screen)
+      const vs = s || { idx:0, remaining:null, running:false, activePicks:null };
+      const step = steps[vs.idx];
+      if(s && s.remaining === null) s.remaining = step.dur;
+      document.getElementById("time").textContent = fmt(s ? s.remaining : step.dur);
       document.getElementById("time").className = "time" + (step.phase === "rest" ? " rest" : "");
       card.classList.add(step.phase === "work" ? "phase-work" : "phase-rest");
       document.getElementById("phaseWord").textContent = step.phase === "work" ? "ÜBUNG" : "PAUSE";
@@ -1213,12 +1236,12 @@ function render(){
       const exImg = document.getElementById("exImg");
       if(step.p.img){ exImg.src = step.p.img; exImg.style.display = "block"; } else { exImg.style.display = "none"; }
       exImg.classList.toggle("paused", step.phase === "rest");
-      const exList = s.activePicks ? state.plan.picks.filter(p => s.activePicks.includes(p.rowId)) : state.plan.picks.filter(p => !p.done);
+      const exList = vs.activePicks ? state.plan.picks.filter(p => vs.activePicks.includes(p.rowId)) : state.plan.picks.filter(p => !p.done);
       const exPos = exList.findIndex(p => p.rowId === step.p.rowId) + 1;
       document.getElementById("roundinfo").textContent = "Übung " + exPos + " / " + exList.length;
       // Vorschau nächste Übung: ab dem letzten Work der aktuellen Übung, spätestens im Rest
-      const nextWork = steps.slice(s.idx+1).find(x => x.phase === "work");
-      const isLastWork = !steps.slice(s.idx+1).some(x => x.phase === "work" && x.p.rowId === step.p.rowId);
+      const nextWork = steps.slice(vs.idx+1).find(x => x.phase === "work");
+      const isLastWork = !steps.slice(vs.idx+1).some(x => x.phase === "work" && x.p.rowId === step.p.rowId);
       const nextEl = document.getElementById("nextUp");
       if(nextWork && nextWork.p.rowId !== step.p.rowId && (step.phase === "rest" || isLastWork)){
         nextEl.innerHTML = "Als Nächstes: <b>" + nextWork.p.name + (nextWork.side ? " · " + nextWork.side : "") + "</b>";
@@ -1226,15 +1249,15 @@ function render(){
         nextEl.innerHTML = "Als Nächstes: <b>" + nextWork.p.name + (nextWork.side ? " · " + nextWork.side : "") + "</b>";
       } else nextEl.textContent = "";
       // Verbleibende Zeit heute (aktuelle Intervallzeit + alle folgenden Schritte)
-      let remainWall = s.remaining;
-      steps.slice(s.idx+1).forEach(x => { remainWall += x.dur; });
+      let remainWall = s ? s.remaining : step.dur;
+      steps.slice(vs.idx+1).forEach(x => { remainWall += x.dur; });
       document.getElementById("remainToday").textContent = "⏳ Noch ca. " + Math.max(0, Math.round(remainWall/60)) + " Min.";
       const dur = step.dur;
-      document.getElementById("barfill").style.width = (100*(1 - s.remaining/dur)) + "%";
+      document.getElementById("barfill").style.width = (s ? (100*(1 - s.remaining/dur)) : 0) + "%";
       document.getElementById("barfill").className = step.phase === "rest" ? "rest" : "";
       const b = document.getElementById("btnMain");
-      b.textContent = s.running ? "⏸ Pause" : "▶ Weiter";
-      b.className = s.running ? "pause" : "start";
+      b.textContent = !s ? "▶ Start" : (s.running ? "⏸ Pause" : "▶ Weiter");
+      b.className = s && s.running ? "pause" : "start";
       b.onclick = toggleRun;
     }
   }
