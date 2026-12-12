@@ -148,7 +148,7 @@
    Bleibt diese Zeile sichtbar und die App reagiert trotzdem nicht, ist der Haupt-Script-Block kaputt. */
 document.addEventListener("DOMContentLoaded", function(){
   var el = document.getElementById("status");
-  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.33 geladen – Einstellungen öffnen.";
+  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.34 geladen – Einstellungen öffnen.";
 });
 </script>
 </head>
@@ -273,7 +273,7 @@ document.addEventListener("DOMContentLoaded", function(){
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.33";
+const VERSION = "v2.34";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -288,7 +288,12 @@ function loadState(){
 }
 function saveState(){ try { localStorage.setItem(LS_STATE, JSON.stringify(state)); } catch(e){} }
 
-function today(){ return new Date().toISOString().slice(0,10); }
+// Der "Physio-Tag" läuft bis 3 Uhr nachts: Wer nach Mitternacht noch übt,
+// zählt die Minuten automatisch dem Vortag zu (lokale Uhrzeit).
+function today(){
+  const s = new Date(Date.now() - 3*3600*1000);
+  return s.getFullYear() + "-" + String(s.getMonth()+1).padStart(2,"0") + "-" + String(s.getDate()).padStart(2,"0");
+}
 function ensureDay(){
   if(!state.day || state.day.date !== today()){
     state.day = { date: today(), elapsed:0, stepsDone:0, stepsTotal:0 };
@@ -442,11 +447,11 @@ function renderStats(){
   if(se){ se.style.display = syncError ? "block" : "none"; se.textContent = syncError ? "⚠️ " + syncError : ""; }
   if(!settings.logTableId){ document.getElementById("chart7").innerHTML = '<div class="meta" style="margin-top:12px">Log-Tabelle in den Einstellungen hinterlegen (Tabellen-ID).</div>'; document.getElementById("chart7Labels").innerHTML = ""; goalCard.style.display = "none"; renderCal({}); return; }
   const m = byDayMap();
-  const now = new Date();
+  const base = new Date(today() + "T00:00:00Z");
   // 7-Tage-Ansicht oben
   const d7 = [];
   for(let i=6; i>=0; i--){
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()-i));
+    const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()-i));
     const iso = d.toISOString().slice(0,10);
     d7.push({ iso, min: (m[iso] === -99 ? 0 : (m[iso] || 0)), rest: m[iso] === -99, wd: d.toLocaleDateString("de-DE", { weekday:"short", timeZone:"UTC" }) });
   }
