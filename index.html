@@ -148,7 +148,7 @@
    Bleibt diese Zeile sichtbar und die App reagiert trotzdem nicht, ist der Haupt-Script-Block kaputt. */
 document.addEventListener("DOMContentLoaded", function(){
   var el = document.getElementById("status");
-  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.36 geladen – Einstellungen öffnen.";
+  if(el && /Nicht konfiguriert/.test(el.textContent)) el.textContent = "App v2.37 geladen – Einstellungen öffnen.";
 });
 </script>
 </head>
@@ -275,7 +275,7 @@ document.addEventListener("DOMContentLoaded", function(){
 <div class="foot" id="foot"></div>
 
 <script>
-const VERSION = "v2.36";
+const VERSION = "v2.37";
 const API = "https://api.baserow.io/api/database/rows/table/";
 const LS_SET = "physio-timer-settings";
 const LS_STATE = "physio-timer-state";
@@ -633,15 +633,15 @@ async function reloadRows(force){
 function computePicks(){
   const byCat = {};
   rows.forEach(r => { (byCat[r.cat] = byCat[r.cat] || []).push(r); });
-  const cutoff = new Date(Date.now() - 6*86400000).toISOString().slice(0,10); // letzte 7 Tage
+  const weekStart = isoWeekDates(today())[0];   // Montag der aktuellen Kalenderwoche
   const picks = [];
   for(const cat of Object.keys(byCat).sort()){
     let pool = byCat[cat];
-    // Wochen-Regel: Übungen, die diese Woche schon dran waren, raus – außer es gibt keine Alternative
-    const fresh = pool.filter(r => !(r.last && r.last >= cutoff));
+    // Wochen-Rotation: Übungen, die diese Kalenderwoche schon dran waren, raus – außer es gibt keine Alternative
+    const fresh = pool.filter(r => !(r.last && r.last >= weekStart));
     if(fresh.length) pool = fresh;
-    pool = pool.slice().sort((a,b) => (a.last ? Date.parse(a.last) : 0) - (b.last ? Date.parse(b.last) : 0) || Math.random()-0.5);
-    const pick = pool[0];
+    // Würfel: wirklich zufällig aus dem erlaubten Pool
+    const pick = pool[Math.floor(Math.random() * pool.length)];
     picks.push({ cat, rowId: pick.id, name: pick.name, kurz: pick.kurz, rounds: pick.rounds, work: pick.work, rest: pick.rest, perSide: pick.perSide, block: pick.block, img: pick.img, done: pick.done === today() });
   }
   return picks;
