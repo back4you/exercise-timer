@@ -283,6 +283,7 @@ const LS_STATE = "physio-timer-state";
 const DEFAULT_FIELDS = { name:"Übung", kurz:"Kurztitel", cat:"Kategorie", rounds:"Runden", work:"Übung sek", rest:"Pause sek", side:"Pro Bein", block:"Blockweise", img:"Bild", last:"Zuletzt gemacht", planD:"Dran am", doneD:"Erledigt am", logDate:"Datum", logMin:"Minuten" };
 let settings = { token:"", tableId:"", logTableId:"", fields:{...DEFAULT_FIELDS} };
 try { const s = JSON.parse(localStorage.getItem(LS_SET)); if(s){ settings = {...settings, ...s, fields:{...DEFAULT_FIELDS, ...(s.fields||{})}}; } } catch(e){}
+const vs = JSON.parse(localStorage.getItem("vibe-settings") || "null"); const a = vs && vs.apps && vs.apps."exerciseTimer"; if (a) { if (a.token) settings.token = a.token; if (a.tabUebungen) settings.tableId = a.tabUebungen; if (a.tabLog) settings.logTableId = a.tabLog; } } catch(e){}
 
 let state = loadState();
 function loadState(){
