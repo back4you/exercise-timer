@@ -808,7 +808,7 @@ function stepsFor(picks){
   const plan = [];
   picks.forEach(p => { if(active ? !active.includes(p.rowId) : p.done) return; plan.push(p); });
   plan.forEach((p, pi) => {
-    const sides = p.perSide ? ["links","rechts"] : [""];
+    const sides = p.perSide ? ["rechts","links"] : [""];   // Sarah: immer RECHTS zuerst
     const isLastPick = pi === plan.length - 1;
     const pushRound = (r, s, last) => {
       steps.push({ p, round:r+1, side:s, phase:"work", dur:p.work });
