@@ -721,6 +721,20 @@ function swapPick(cat){
 const ZAHL = { 1:"eins", 2:"zwei", 3:"drei", 4:"vier", 5:"fünf" };
 const RUNDENW = { 1:"Erste", 2:"Zweite", 3:"Dritte", 4:"Vierte", 5:"Fünfte", 6:"Sechste", 7:"Siebte", 8:"Achte", 9:"Neunte", 10:"Zehnte" };
 let lastStepKey = null, spokenHalf = false, spokenCount = 99;
+// APP-39: Android-Fix – Sprachausgabe wird beim ERSTEN Tap freigeschaltet (stummer Primer),
+// sonst verwirft Chrome/Android spaetere speak()-Aufrufe aus Timer-Callbacks lautlos.
+let speechPrimed = false;
+function primeSpeech(){
+  if (speechPrimed || !("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0; u.lang = "de-DE"; u.rate = 2;
+    speechSynthesis.speak(u);
+    speechPrimed = true;
+  } catch(e){}
+}
+document.addEventListener("pointerdown", primeSpeech, { once: true, capture: true });
+document.addEventListener("keydown", primeSpeech, { once: true, capture: true });
 function getDeVoices(){
   if(!("speechSynthesis" in window)) return [];
   try { return (speechSynthesis.getVoices() || []).filter(v => (v.lang || "").toLowerCase().startsWith("de")); } catch(e){ return []; }
@@ -750,11 +764,15 @@ function fillVoiceSelect(){
 function say(text){
   if(!("speechSynthesis" in window) || settings.voice === false) return;
   try {
+    // APP-39: hängende/parallele Utterances vorher abbrechen (Android ignoriert sonst neue speak()-Aufrufe)
+    try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch(e){}
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "de-DE"; u.rate = 1.0;
     let v = settings.voiceName ? getDeVoices().find(x => x.name === settings.voiceName) : null;
     if(!v) v = pickBestVoice();
     if(v) u.voice = v;
+    // APP-39: wenn die Sprachausgabe trotzdem scheitert, mindestens vibrieren als Signal
+    u.onerror = () => { try { navigator.vibrate && navigator.vibrate([150,100,150]); } catch(e){} };
     speechSynthesis.speak(u);
   } catch(e){}
 }
